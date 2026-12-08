@@ -20,10 +20,10 @@ public interface IDeviceService
     Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
     Task<CompatibleDevice> CreateCatalogEntryAsync(
         string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken);
+        bool supportsColor, CancellationToken cancellationToken);
     Task<CompatibleDevice> UpdateCatalogEntryAsync(
         Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken);
+        bool supportsColor, CancellationToken cancellationToken);
     Task<CompatibleDevice> SetCatalogEntryStatusAsync(
         Guid entryId, bool isActive, CancellationToken cancellationToken);
 

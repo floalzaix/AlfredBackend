@@ -41,7 +41,7 @@ public class DeviceController(
     {
         var entry = await deviceService.CreateCatalogEntryAsync(
             request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
-            cancellationToken);
+            request.SupportsColor, cancellationToken);
         return Results.Created("/api/admin/device-catalog", ToManagedResponse(entry));
     }
 
@@ -50,7 +50,7 @@ public class DeviceController(
     {
         var entry = await deviceService.UpdateCatalogEntryAsync(
             entryId, request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
-            cancellationToken);
+            request.SupportsColor, cancellationToken);
         return Results.Ok(ToManagedResponse(entry));
     }
 
@@ -65,7 +65,7 @@ public class DeviceController(
     private static ManagedCatalogEntryResponseDTO ToManagedResponse(CompatibleDevice entry)
     {
         return new(entry.Id, entry.Name, entry.Manufacturer,
-            entry.Type.ToString(), entry.Protocol.ToString(), entry.IsActive);
+            entry.Type.ToString(), entry.Protocol.ToString(), entry.SupportsColor, entry.IsActive);
     }
 
     public async Task<IResult> GetCatalog(CancellationToken cancellationToken)

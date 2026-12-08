@@ -56,7 +56,7 @@ public class DeviceService(
 
     public async Task<CompatibleDevice> CreateCatalogEntryAsync(
         string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken)
+        bool supportsColor, CancellationToken cancellationToken)
     {
         var entry = new CompatibleDevice
         {
@@ -65,6 +65,8 @@ public class DeviceService(
             Manufacturer = manufacturer.Trim(),
             Type = type,
             Protocol = protocol,
+            // CTL-02: only lights can change color.
+            SupportsColor = supportsColor && type == DeviceType.Light,
             IsActive = true
         };
         await deviceRepository.AddCatalogEntryAsync(entry, cancellationToken);
@@ -73,13 +75,14 @@ public class DeviceService(
 
     public async Task<CompatibleDevice> UpdateCatalogEntryAsync(
         Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken)
+        bool supportsColor, CancellationToken cancellationToken)
     {
         CompatibleDevice entry = await this.GetCatalogEntryOrThrowAsync(entryId, cancellationToken);
         entry.Name = name.Trim();
         entry.Manufacturer = manufacturer.Trim();
         entry.Type = type;
         entry.Protocol = protocol;
+        entry.SupportsColor = supportsColor && type == DeviceType.Light;
         // Editing metadata must not silently reactivate an inactive entry.
         await deviceRepository.UpdateCatalogEntryAsync(entry, cancellationToken);
         return entry;

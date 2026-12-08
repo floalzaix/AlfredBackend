@@ -8,10 +8,10 @@
 //  Imports
 //
 
+using Backend.Models;
+
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
-
-using Backend.Models;
 
 namespace Backend.API.DTOs;
 
@@ -146,6 +146,9 @@ public sealed class SaveCatalogEntryRequestDTO
     [EnumDataType(typeof(DeviceProtocol), ErrorMessage = "Le protocole est invalide.")]
     [JsonConverter(typeof(JsonStringEnumConverter<DeviceProtocol>))]
     public DeviceProtocol? Protocol { get; set; }
+
+    // CTL-02: color lights; ignored for other types. Optional (false).
+    public bool SupportsColor { get; set; }
 }
 
 public sealed class SetCatalogEntryStatusRequestDTO
@@ -160,4 +163,5 @@ public sealed record ManagedCatalogEntryResponseDTO(
     string Manufacturer,
     string Type,
     string Protocol,
+    bool SupportsColor,
     bool IsActive);
