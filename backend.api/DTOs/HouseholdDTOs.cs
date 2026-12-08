@@ -11,3 +11,5 @@ public sealed class JoinHouseholdRequestDTO {
 }
 
 public sealed record JoinedHouseholdDTO(Guid HouseholdId);
+
+public sealed record ChangeRoleRequest(string Role);

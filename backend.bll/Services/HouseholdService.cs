@@ -7,6 +7,16 @@ using Backend.Models.Exceptions;
 namespace Backend.BLL.Services;
 
 public class HouseholdService(IHouseholdRepository repository) : IHouseholdService {
+    public Task<IReadOnlyList<HouseholdMemberInfo>> ListMembersAsync(Guid householdId, Guid userId) => repository.ListMembersAsync(householdId, userId);
+    public Task ChangeRoleAsync(Guid householdId, Guid userId, Guid targetId, HouseholdRole role) => repository.ChangeRoleAsync(householdId, userId, targetId, role);
+    public Task RemoveMemberAsync(Guid householdId, Guid userId, Guid targetId) => repository.RemoveMemberAsync(householdId, userId, targetId);
+    public Task RevokeAsync(Guid householdId, Guid userId) => repository.ReplaceCodeAsync(householdId, userId, null);
+    public async Task<string> RegenerateAsync(Guid householdId, Guid userId) {
+        var code = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 16);
+        await repository.ReplaceCodeAsync(householdId, userId, code);
+        return code;
+    }
+
     // Redeem an active invitation and add the authenticated user as a member.
     public async Task<Guid> JoinAsync(string invitationCode, Guid userId) =>
         await repository.AddMemberByCodeAsync(invitationCode.ToUpperInvariant(), userId)

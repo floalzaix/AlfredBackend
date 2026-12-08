@@ -48,6 +48,8 @@ public class HouseholdRepository(AppDbContext db) : IHouseholdRepository {
             .SingleOrDefaultAsync();
 
     public async Task<bool> TrySetCodeAsync(Guid householdId, Guid userId, string code) {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockAndAuthorizeAsync(householdId, userId);
         try {
             var updated = await db.Households
                 .Where(h => h.Id == householdId && (h.InvitationCode == null || h.InvitationCodeExpiresAt == null || h.InvitationCodeExpiresAt <= DateTime.UtcNow) &&
@@ -55,10 +57,63 @@ public class HouseholdRepository(AppDbContext db) : IHouseholdRepository {
                         m.UserId == userId && m.Role == HouseholdRole.Admin))
                 .ExecuteUpdateAsync(update => update.SetProperty(h => h.InvitationCode, code)
                     .SetProperty(h => h.InvitationCodeExpiresAt, DateTime.UtcNow.AddHours(24)));
+            await tx.CommitAsync();
             return updated == 1;
         } catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation &&
             ex.ConstraintName == "IX_Households_InvitationCode") {
             return false;
         }
+    }
+    // All membership and invitation changes take the same household row lock as redemption.
+    private async Task LockAndAuthorizeAsync(Guid householdId, Guid userId) {
+        var locked = await db.Households.Where(h => h.Id == householdId)
+            .ExecuteUpdateAsync(update => update.SetProperty(h => h.Name, h => h.Name));
+        if (locked == 0) throw new NotFoundException("Foyer introuvable.");
+        var role = await db.HouseholdMembers.Where(m => m.HouseholdId == householdId && m.UserId == userId)
+            .Select(m => (HouseholdRole?)m.Role).SingleOrDefaultAsync();
+        if (role != HouseholdRole.Admin) throw new ForbiddenException("Seul un administrateur peut gérer le foyer.");
+    }
+
+    public async Task<IReadOnlyList<HouseholdMemberInfo>> ListMembersAsync(Guid householdId, Guid userId) {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockAndAuthorizeAsync(householdId, userId);
+        var members = await db.HouseholdMembers.Where(m => m.HouseholdId == householdId)
+            .Join(db.Users, m => m.UserId, u => u.Id, (m, u) => new HouseholdMemberInfo(m.UserId, u.Username, m.Role)).ToListAsync();
+        await tx.CommitAsync();
+        return members;
+    }
+
+    public async Task ChangeRoleAsync(Guid householdId, Guid userId, Guid targetId, HouseholdRole role) {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockAndAuthorizeAsync(householdId, userId);
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(m => m.HouseholdId == householdId && m.UserId == targetId)
+            ?? throw new NotFoundException("Membre introuvable.");
+        if (member.Role == HouseholdRole.Admin && role == HouseholdRole.Member &&
+            await db.HouseholdMembers.CountAsync(m => m.HouseholdId == householdId && m.Role == HouseholdRole.Admin) <= 1)
+            throw new ConflictException("Le dernier administrateur ne peut pas être rétrogradé.");
+        member.Role = role;
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task RemoveMemberAsync(Guid householdId, Guid userId, Guid targetId) {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockAndAuthorizeAsync(householdId, userId);
+        if (userId == targetId) throw new ConflictException("Vous ne pouvez pas vous retirer par cette action.");
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(m => m.HouseholdId == householdId && m.UserId == targetId)
+            ?? throw new NotFoundException("Membre introuvable.");
+        db.HouseholdMembers.Remove(member);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    public async Task ReplaceCodeAsync(Guid householdId, Guid userId, string? code) {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await LockAndAuthorizeAsync(householdId, userId);
+        var household = await db.Households.SingleAsync(h => h.Id == householdId);
+        household.InvitationCode = code;
+        household.InvitationCodeExpiresAt = code is null ? null : DateTime.UtcNow.AddHours(24);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 }
