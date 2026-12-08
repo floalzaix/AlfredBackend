@@ -18,7 +18,10 @@ using System.ComponentModel.DataAnnotations;
 //  Config
 //
 
-public class DALConfig {
-    [Required(ErrorMessage = "ConnectionString is required in appsettings.json")]
-    public string? ConnectionString { get; set; }
+public class DALConfig
+{
+    // Full Npgsql string including password.
+    // Dev: appsettings.Development.json. Prod: secret / env only.
+    [Required(ErrorMessage = "ConnectionString is required in DALConfig")]
+    public string ConnectionString { get; set; } = string.Empty;
 }
