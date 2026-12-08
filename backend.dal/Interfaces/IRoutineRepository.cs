@@ -53,9 +53,14 @@ public interface IRoutineRepository
         DateTime occurrenceUtc,
         CancellationToken cancellationToken = default);
 
-    // ROU-07: remember on which side of the threshold the sensor is.
-    Task SetThresholdStateAsync(
+    /**
+     * ROU-07: atomically moves the threshold side when it still matches
+     * {@paramref expectedWasMet}. Returns false if another tick or instance
+     * already changed it (so a crossing runs at most once).
+     */
+    Task<bool> TryTransitionThresholdStateAsync(
         Guid routineId,
+        bool? expectedWasMet,
         bool thresholdMet,
         CancellationToken cancellationToken = default);
 

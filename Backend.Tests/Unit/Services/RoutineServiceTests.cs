@@ -339,12 +339,16 @@ public class RoutineServiceTests
         Assert.Equal(runs ? 1 : 0, ran);
         if (expectedStateUpdate is bool state)
         {
-            this.routines.Verify(r => r.SetThresholdStateAsync(routine.Id, state, It.IsAny<CancellationToken>()), Times.Once);
+            this.routines.Verify(
+                r => r.TryTransitionThresholdStateAsync(
+                    routine.Id, wasMet, state, It.IsAny<CancellationToken>()),
+                Times.Once);
         }
         else
         {
             this.routines.Verify(
-                r => r.SetThresholdStateAsync(It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+                r => r.TryTransitionThresholdStateAsync(
+                    It.IsAny<Guid>(), It.IsAny<bool?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
                 Times.Never);
         }
     }
@@ -361,7 +365,8 @@ public class RoutineServiceTests
 
         Assert.Equal(0, ran);
         this.routines.Verify(
-            r => r.SetThresholdStateAsync(It.IsAny<Guid>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            r => r.TryTransitionThresholdStateAsync(
+                It.IsAny<Guid>(), It.IsAny<bool?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -422,6 +427,10 @@ public class RoutineServiceTests
         this.routines
             .Setup(r => r.GetEnabledByTriggerAsync(RoutineTriggerType.SensorThreshold, It.IsAny<CancellationToken>()))
             .ReturnsAsync([routine]);
+        this.routines
+            .Setup(r => r.TryTransitionThresholdStateAsync(
+                routine.Id, It.IsAny<bool?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         return routine;
     }
 
