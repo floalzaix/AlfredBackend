@@ -49,6 +49,8 @@ public class AppDbContext(
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<CompatibleDevice> CompatibleDevices => Set<CompatibleDevice>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<Routine> Routines => Set<Routine>();
+    public DbSet<RoutineRun> RoutineRuns => Set<RoutineRun>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
 
     // YOURS
@@ -171,6 +173,72 @@ public class AppDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
             // One device name per household.
             device.HasIndex(d => new { d.HouseholdId, d.Name }).IsUnique();
+        });
+
+        // ROU stories: "When <trigger>, if <conditions>, then <actions>".
+        modelBuilder.Entity<Routine>(routine =>
+        {
+            routine.Property(r => r.Name).HasMaxLength(100).IsRequired();
+            routine.Property(r => r.TriggerType).HasConversion<string>().HasMaxLength(16);
+            routine.Property(r => r.TriggerReadingKey).HasMaxLength(32);
+            routine.Property(r => r.TriggerOperator).HasConversion<string>().HasMaxLength(8);
+            routine.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(r => r.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // A deleted trigger device disables the trigger, not the routine.
+            routine.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(r => r.TriggerDeviceId)
+                .OnDelete(DeleteBehavior.SetNull);
+            routine.HasMany(r => r.Conditions)
+                .WithOne()
+                .HasForeignKey(c => c.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            routine.HasMany(r => r.Actions)
+                .WithOne()
+                .HasForeignKey(a => a.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            routine.HasIndex(r => r.HouseholdId);
+        });
+
+        modelBuilder.Entity<RoutineCondition>(condition =>
+        {
+            condition.ToTable("RoutineConditions");
+            condition.Property(c => c.Type).HasConversion<string>().HasMaxLength(16);
+            condition.Property(c => c.ReadingKey).HasMaxLength(32);
+            condition.Property(c => c.Operator).HasConversion<string>().HasMaxLength(8);
+            condition.Property(c => c.Value).HasMaxLength(64);
+            // Deleted device -> condition kept but never met (fails safe).
+            condition.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(c => c.DeviceId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<RoutineAction>(action =>
+        {
+            action.ToTable("RoutineActions");
+            action.Property(a => a.Color).HasMaxLength(7);
+            // APP-06: deleting a device removes it from the routines.
+            action.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(a => a.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RoutineRun>(run =>
+        {
+            run.Property(r => r.Origin).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.Message).HasMaxLength(500);
+            run.HasOne<Routine>()
+                .WithMany()
+                .HasForeignKey(r => r.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // ROU-03 / ROU-08: per-action results, stored as JSON.
+            run.OwnsMany(r => r.Results, results => results.ToJson());
+            run.HasIndex(r => new { r.RoutineId, r.StartedAt });
         });
     }
 
