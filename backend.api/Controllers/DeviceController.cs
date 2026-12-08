@@ -1,0 +1,151 @@
+/**
+ * Controller for the device catalog and the devices of a household.
+ *
+ * Reads the current user id from the JWT ("sub" claim) and
+ * delegates the business rules to the DeviceService.
+ */
+
+//
+//  Imports
+//
+
+using Backend.API.DTOs;
+using Backend.BLL.Interfaces;
+using Backend.Models;
+using Backend.Models.Exceptions;
+
+using System.Security.Claims;
+
+namespace Backend.API.Controllers;
+
+//
+//  Class
+//
+
+public class DeviceController(
+    IDeviceService deviceService
+)
+{
+    //
+    //  Methods
+    //
+
+    public async Task<IResult> GetCatalog(CancellationToken cancellationToken)
+    {
+        List<CompatibleDevice> catalog = await deviceService.GetCatalogAsync(
+            cancellationToken);
+
+        return Results.Ok(catalog.Select(ToResponse));
+    }
+
+    public async Task<IResult> GetDevices(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        CancellationToken cancellationToken)
+    {
+        List<DeviceWithState> devices = await deviceService.GetDevicesAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            cancellationToken);
+
+        return Results.Ok(devices.Select(ToResponse));
+    }
+
+    public async Task<IResult> ConnectDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        ConnectDeviceRequestDTO request,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.ConnectDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            request.CompatibleDeviceId!.Value,
+            request.Name,
+            request.Description,
+            request.RoomId,
+            cancellationToken);
+
+        return Results.Created(
+            $"/api/households/{householdId}/devices/{device.Details.Device.Id}",
+            ToResponse(device));
+    }
+
+    public async Task<IResult> UpdateDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        UpdateDeviceRequestDTO request,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.UpdateDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            request.Name,
+            request.Description,
+            request.RoomId,
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
+    public async Task<IResult> DeleteDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken)
+    {
+        await deviceService.DeleteDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        return Results.NoContent();
+    }
+
+    //
+    //  Helpers
+    //
+
+    private static CompatibleDeviceResponseDTO ToResponse(CompatibleDevice model)
+    {
+        return new CompatibleDeviceResponseDTO(
+            model.Id,
+            model.Name,
+            model.Manufacturer,
+            model.Type.ToString(),
+            model.Protocol.ToString());
+    }
+
+    private static DeviceResponseDTO ToResponse(DeviceWithState device)
+    {
+        Device entity = device.Details.Device;
+
+        return new DeviceResponseDTO(
+            entity.Id,
+            entity.HouseholdId,
+            entity.Name,
+            entity.Description,
+            entity.RoomId,
+            device.Details.RoomName,
+            ToResponse(device.Details.Model),
+            device.State.Status.ToString(),
+            device.State.Readings
+                .Select(r => new DeviceReadingResponseDTO(r.Key, r.Value, r.Unit))
+                .ToList());
+    }
+
+    private static Guid GetUserId(ClaimsPrincipal claimsPrincipal)
+    {
+        string? sub = claimsPrincipal.FindFirst("sub")?.Value;
+
+        if (!Guid.TryParse(sub, out Guid userId))
+        {
+            throw new UnauthorizedException();
+        }
+
+        return userId;
+    }
+}

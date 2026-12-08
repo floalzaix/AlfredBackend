@@ -88,10 +88,7 @@ public class RoomRepository(
                 Id = r.Id,
                 HouseholdId = r.HouseholdId,
                 Name = r.Name,
-                // TODO (APP stories): count the devices of the room
-                // once the Device model exists, e.g.
-                // _db.Devices.Count(d => d.RoomId == r.Id)
-                DeviceCount = 0
+                DeviceCount = _db.Devices.Count(d => d.RoomId == r.Id)
             })
             .ToListAsync();
     }
