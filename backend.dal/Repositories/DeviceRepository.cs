@@ -26,6 +26,27 @@ public class DeviceRepository(
     //  Methods — catalog
     //
 
+    public Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken)
+    {
+        return db.CompatibleDevices.AsNoTracking()
+            .OrderBy(model => model.Type)
+            .ThenBy(model => model.Name)
+            .ThenBy(model => model.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task AddCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken)
+    {
+        db.CompatibleDevices.Add(entry);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken)
+    {
+        db.CompatibleDevices.Update(entry);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<List<CompatibleDevice>> GetActiveCatalogAsync(
         CancellationToken cancellationToken = default)
     {

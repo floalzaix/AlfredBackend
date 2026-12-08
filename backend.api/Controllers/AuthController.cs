@@ -93,7 +93,8 @@ public class AuthController(
         {
             id = user.Id,
             username = user.Username,
-            email = user.Email
+            email = user.Email,
+            role = user.Role
         });
     }
 
@@ -119,7 +120,8 @@ public class AuthController(
         {
             id = user.Id,
             username = user.Username,
-            email = user.Email
+            email = user.Email,
+            role = user.Role
         });
     }
 

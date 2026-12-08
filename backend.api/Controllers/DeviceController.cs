@@ -30,6 +30,44 @@ public class DeviceController(
     //  Methods
     //
 
+    public async Task<IResult> GetManagedCatalog(CancellationToken cancellationToken)
+    {
+        var entries = await deviceService.GetManagedCatalogAsync(cancellationToken);
+        return Results.Ok(entries.Select(ToManagedResponse));
+    }
+
+    public async Task<IResult> CreateCatalogEntry(
+        SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.CreateCatalogEntryAsync(
+            request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
+            cancellationToken);
+        return Results.Created("/api/admin/device-catalog", ToManagedResponse(entry));
+    }
+
+    public async Task<IResult> UpdateCatalogEntry(
+        Guid entryId, SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.UpdateCatalogEntryAsync(
+            entryId, request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
+            cancellationToken);
+        return Results.Ok(ToManagedResponse(entry));
+    }
+
+    public async Task<IResult> SetCatalogEntryStatus(
+        Guid entryId, SetCatalogEntryStatusRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.SetCatalogEntryStatusAsync(
+            entryId, request.IsActive!.Value, cancellationToken);
+        return Results.Ok(ToManagedResponse(entry));
+    }
+
+    private static ManagedCatalogEntryResponseDTO ToManagedResponse(CompatibleDevice entry)
+    {
+        return new(entry.Id, entry.Name, entry.Manufacturer,
+            entry.Type.ToString(), entry.Protocol.ToString(), entry.IsActive);
+    }
+
     public async Task<IResult> GetCatalog(CancellationToken cancellationToken)
     {
         List<CompatibleDevice> catalog = await deviceService.GetCatalogAsync(
