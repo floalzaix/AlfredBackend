@@ -8,6 +8,8 @@
  * - PIE-03 / PIE-06: an admin puts a device in a room, moves it or
  *   takes it out of its room.
  * - PIE-04: members see the devices of one room.
+ * - CTL-01 to CTL-03: members and admins control a device.
+ * - CTL-04: members see the current state of one device.
  *
  * Same access rules as the rooms (HouseholdMember.Role):
  *   - not a member of the household -> 404
@@ -208,6 +210,76 @@ public class DeviceService(
     }
 
     /**
+     * CTL-04: one device with the state reported right now by its
+     * protocol (real or simulated), never a stored copy.
+     */
+    public async Task<DeviceWithState> GetDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        await this.GetMemberOrThrowAsync(householdId, userId, cancellationToken);
+
+        DeviceDetails details = await this.GetDeviceOrThrowAsync(
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        return await this.WithStateAsync(details, cancellationToken);
+    }
+
+    /**
+     * CTL-01 to CTL-03: any member or admin controls a device.
+     *
+     * - not a member -> 403 (CTL-01 acceptance criterion, unlike the
+     *   404 used to hide households elsewhere)
+     * - command the device cannot do (e.g. brightness on a shutter) -> 400
+     * - device offline -> 409 with a clear message
+     */
+    public async Task<DeviceWithState> SendCommandAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        _ = await householdRepository.GetMemberAsync(
+            householdId,
+            userId,
+            cancellationToken)
+            ?? throw new ForbiddenException(
+                "Vous n'êtes pas membre de ce foyer : vous ne pouvez pas piloter ses appareils.");
+
+        DeviceDetails details = await this.GetDeviceOrThrowAsync(
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        EnsureCommandSupported(details.Model, command);
+
+        IDeviceProtocol protocol = this.ProtocolFor(details.Model);
+        DeviceState current = await protocol.GetStateAsync(
+            details.Device,
+            details.Model,
+            cancellationToken);
+
+        if (current.Status != DeviceStatus.Online)
+        {
+            throw new ConflictException(
+                $"« {details.Device.Name} » est hors ligne : l'action est impossible pour le moment.");
+        }
+
+        DeviceState state = await protocol.SendCommandAsync(
+            details.Device,
+            details.Model,
+            command,
+            cancellationToken);
+
+        return new DeviceWithState(details, state);
+    }
+
+    /**
      * APP-06. Routines do not exist yet: when they do (ROU stories),
      * the routines using this device must be reported or updated here.
      */
@@ -258,6 +330,34 @@ public class DeviceService(
             .GetStateAsync(details.Device, details.Model, cancellationToken);
 
         return new DeviceWithState(details, state);
+    }
+
+    // What each kind of device can do (CTL-01 to CTL-03).
+    private static void EnsureCommandSupported(CompatibleDevice model, DeviceCommand command)
+    {
+        if (command is { Power: null, Brightness: null, Color: null, Position: null })
+        {
+            throw new BadRequestException("Aucune action à appliquer.");
+        }
+
+        bool isLight = model.Type == DeviceType.Light;
+
+        if (command.Power is not null && !isLight && model.Type != DeviceType.Plug)
+        {
+            throw new BadRequestException("Cet appareil ne s'allume pas et ne s'éteint pas.");
+        }
+        if (command.Brightness is not null && !isLight)
+        {
+            throw new BadRequestException("Seules les lumières ont une luminosité réglable.");
+        }
+        if (command.Color is not null && !(isLight && model.SupportsColor))
+        {
+            throw new BadRequestException("Cette lumière ne change pas de couleur.");
+        }
+        if (command.Position is not null && model.Type != DeviceType.Shutter)
+        {
+            throw new BadRequestException("Seuls les volets ont une position réglable.");
+        }
     }
 
     // First registered driver that speaks the protocol (see IDeviceProtocol).

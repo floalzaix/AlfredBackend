@@ -9,6 +9,7 @@
  * Topic convention (see Documentation/MQTT.md):
  *   {prefix}/devices/{deviceId}/availability  "online" | "offline"
  *   {prefix}/devices/{deviceId}/state         {"power":"on","consumption":42}
+ *   {prefix}/devices/{deviceId}/set           commands sent by Alfred (CTL)
  * Devices (or a bridge) should publish both as retained messages and
  * set "offline" as their MQTT last will.
  *
@@ -23,6 +24,7 @@
 
 using Backend.BLL.Interfaces;
 using Backend.Models;
+using Backend.Models.Exceptions;
 
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -97,6 +99,58 @@ public class MqttDeviceProtocol(
         return Task.FromResult(new DeviceState(
             online ? DeviceStatus.Online : DeviceStatus.Offline,
             snapshot.Readings));
+    }
+
+    /**
+     * CTL-01 to CTL-03: publish the command on .../set. The cached
+     * state is updated right away so the UI shows the change; the
+     * device's next .../state message is the source of truth.
+     */
+    public async Task<DeviceState> SendCommandAsync(
+        Device device,
+        CompatibleDevice model,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        if (this.client is not { IsConnected: true })
+        {
+            throw new ConflictException(
+                "Le serveur MQTT est injoignable : la commande n'a pas pu être envoyée.");
+        }
+
+        var payload = new Dictionary<string, object>();
+        if (command.Power is bool power)
+        {
+            payload["power"] = power;
+        }
+        if (command.Brightness is int brightness)
+        {
+            payload["brightness"] = brightness;
+        }
+        if (command.Color is string color)
+        {
+            payload["color"] = color.ToUpperInvariant();
+        }
+        if (command.Position is int position)
+        {
+            payload["position"] = position;
+        }
+
+        string json = JsonSerializer.Serialize(payload);
+        await this.client.PublishAsync(
+            new MqttApplicationMessageBuilder()
+                .WithTopic($"{this.config.TopicPrefix}/devices/{device.Id}/set")
+                .WithPayload(json)
+                .Build(),
+            cancellationToken);
+
+        IReadOnlyList<DeviceReading> sent = ParseState(json) ?? [];
+        this.snapshots.AddOrUpdate(
+            device.Id,
+            _ => new DeviceSnapshot(null, sent),
+            (_, current) => current with { Readings = Merge(current.Readings, sent) });
+
+        return await this.GetStateAsync(device, model, cancellationToken);
     }
 
     public Task DisconnectAsync(
@@ -292,6 +346,15 @@ public class MqttDeviceProtocol(
         {
             return null;
         }
+    }
+
+    // Sent values replace the cached ones with the same key.
+    private static IReadOnlyList<DeviceReading> Merge(
+        IReadOnlyList<DeviceReading> current,
+        IReadOnlyList<DeviceReading> sent)
+    {
+        var keys = sent.Select(reading => reading.Key).ToHashSet();
+        return [.. current.Where(reading => !keys.Contains(reading.Key)), .. sent];
     }
 
     // Available is null until the device sends an availability message.

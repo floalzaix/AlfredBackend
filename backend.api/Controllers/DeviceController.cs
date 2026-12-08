@@ -124,6 +124,40 @@ public class DeviceController(
         return Results.Ok(ToResponse(device));
     }
 
+    // CTL-04
+    public async Task<IResult> GetDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.GetDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
+    // CTL-01 to CTL-03
+    public async Task<IResult> SendCommand(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommandRequestDTO request,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.SendCommandAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            new DeviceCommand(request.Power, request.Brightness, request.Color, request.Position),
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
     public async Task<IResult> DeleteDevice(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
@@ -150,7 +184,8 @@ public class DeviceController(
             model.Name,
             model.Manufacturer,
             model.Type.ToString(),
-            model.Protocol.ToString());
+            model.Protocol.ToString(),
+            model.SupportsColor);
     }
 
     private static DeviceResponseDTO ToResponse(DeviceWithState device)

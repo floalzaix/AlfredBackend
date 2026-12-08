@@ -1,5 +1,6 @@
 /**
- * Unit tests for DeviceService (APP-02 to APP-06, PIE-03/04/06).
+ * Unit tests for DeviceService (APP-02 to APP-06, PIE-03/04/06,
+ * CTL-01 to CTL-04).
  *
  * Repositories and the protocol layer are mocked: these tests
  * check access rules, validation and the protocol calls.
@@ -344,6 +345,96 @@ public class DeviceServiceTests
     }
 
     //
+    //  Methods — CTL-01 to CTL-04
+    //
+
+    [Fact]
+    public async Task SendCommand_WhenCallerIsNotMember_ShouldThrowForbidden()
+    {
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            this.deviceService.SendCommandAsync(
+                this.userId, this.householdId, Guid.NewGuid(), new DeviceCommand(Power: true)));
+
+        this.VerifyNoCommandSent();
+    }
+
+    [Fact]
+    public async Task SendCommand_AsMember_ShouldSendAndReturnNewState()
+    {
+        this.SetupRole(HouseholdRole.Member);
+        DeviceDetails details = this.SetupDevice("Lampe");
+        var command = new DeviceCommand(Power: false);
+        var newState = new DeviceState(DeviceStatus.Online, [new DeviceReading("power", "off")]);
+        this.protocol
+            .Setup(p => p.SendCommandAsync(details.Device, this.lamp, command, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(newState);
+
+        DeviceWithState result = await this.deviceService.SendCommandAsync(
+            this.userId, this.householdId, details.Device.Id, command);
+
+        Assert.Same(newState, result.State);
+    }
+
+    [Fact]
+    public async Task SendCommand_WhenDeviceOffline_ShouldThrowConflictWithClearMessage()
+    {
+        this.SetupRole(HouseholdRole.Member);
+        DeviceDetails details = this.SetupDevice("Lampe du salon");
+        this.protocol
+            .Setup(p => p.GetStateAsync(details.Device, this.lamp, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeviceState(DeviceStatus.Offline, []));
+
+        ConflictException ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            this.deviceService.SendCommandAsync(
+                this.userId, this.householdId, details.Device.Id, new DeviceCommand(Power: true)));
+
+        Assert.Contains("Lampe du salon", ex.Message);
+        Assert.Contains("hors ligne", ex.Message);
+        this.VerifyNoCommandSent();
+    }
+
+    [Theory]
+    [InlineData(DeviceType.Shutter, false, true, null, null, null)]
+    [InlineData(DeviceType.Sensor, false, null, 50, null, null)]
+    [InlineData(DeviceType.Light, false, null, null, "#FF0000", null)]
+    [InlineData(DeviceType.Light, false, null, null, null, 40)]
+    [InlineData(DeviceType.Light, false, null, null, null, null)]
+    public async Task SendCommand_WhenNotSupportedByDevice_ShouldThrowBadRequest(
+        DeviceType type,
+        bool supportsColor,
+        bool? power,
+        int? brightness,
+        string? color,
+        int? position)
+    {
+        this.SetupRole(HouseholdRole.Member);
+        this.lamp.Type = type;
+        this.lamp.SupportsColor = supportsColor;
+        DeviceDetails details = this.SetupDevice("Appareil");
+
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            this.deviceService.SendCommandAsync(
+                this.userId,
+                this.householdId,
+                details.Device.Id,
+                new DeviceCommand(power, brightness, color, position)));
+
+        this.VerifyNoCommandSent();
+    }
+
+    [Fact]
+    public async Task GetDevice_AsMember_ShouldReturnLiveState()
+    {
+        this.SetupRole(HouseholdRole.Member);
+        DeviceDetails details = this.SetupDevice("Lampe");
+
+        DeviceWithState result = await this.deviceService.GetDeviceAsync(
+            this.userId, this.householdId, details.Device.Id);
+
+        Assert.Same(OnlineState, result.State);
+    }
+
+    //
     //  Helpers
     //
 
@@ -407,6 +498,17 @@ public class DeviceServiceTests
     {
         this.deviceRepository.Verify(
             r => r.UpdateAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    private void VerifyNoCommandSent()
+    {
+        this.protocol.Verify(
+            p => p.SendCommandAsync(
+                It.IsAny<Device>(),
+                It.IsAny<CompatibleDevice>(),
+                It.IsAny<DeviceCommand>(),
+                It.IsAny<CancellationToken>()),
             Times.Never);
     }
 

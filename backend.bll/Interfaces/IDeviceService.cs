@@ -57,6 +57,21 @@ public interface IDeviceService
         Guid? roomId,
         CancellationToken cancellationToken = default);
 
+    // CTL-04
+    Task<DeviceWithState> GetDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken = default);
+
+    // CTL-01 to CTL-03
+    Task<DeviceWithState> SendCommandAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default);
+
     Task DeleteDeviceAsync(
         Guid userId,
         Guid householdId,

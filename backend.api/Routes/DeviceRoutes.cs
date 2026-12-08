@@ -102,6 +102,46 @@ public static class DeviceRoutes
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        // CTL-04: current state of one device (any member).
+        devices.MapGet("/{deviceId:guid}", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid deviceId,
+            CancellationToken cancellationToken) =>
+                await deviceController.GetDevice(
+                    claimsPrincipal,
+                    householdId,
+                    deviceId,
+                    cancellationToken))
+            .WithName("GetHouseholdDevice")
+            .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // CTL-01 to CTL-03: any member or admin; stranger -> 403,
+        // unsupported command -> 400, offline device -> 409.
+        devices.MapPost("/{deviceId:guid}/commands", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid deviceId,
+            DeviceCommandRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await deviceController.SendCommand(
+                    claimsPrincipal,
+                    householdId,
+                    deviceId,
+                    request,
+                    cancellationToken))
+            .WithName("SendDeviceCommand")
+            .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         // PIE-03 / PIE-06: put a device in a room, move it or take it
         // out (roomId null). Household admin only.
         devices.MapPut("/{deviceId:guid}/room", async (

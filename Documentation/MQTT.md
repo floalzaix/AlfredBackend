@@ -38,6 +38,17 @@ Zigbee2MQTT / Node-RED, publishes **retained** messages:
 | `alfred/devices/{deviceId}/availability` | `online` or `offline` (set `offline` as MQTT last will) |
 | `alfred/devices/{deviceId}/state` | JSON object of values |
 
+Alfred publishes the commands of CTL-01 to CTL-03 (not retained) on:
+
+| Topic | Payload (only the values to change) |
+| --- | --- |
+| `alfred/devices/{deviceId}/set` | `{"power": true}`, `{"brightness": 40}`, `{"color": "#FF8800"}`, `{"position": 100}` |
+
+The device applies it and publishes its new `state`. Alfred shows the
+sent value at once; the next `state` message stays the source of truth.
+A command to an offline device is refused (409), and so is a command
+while the broker is unreachable.
+
 State values: `true` / `false` become `on` / `off`; numbers and
 strings are kept. Known keys get a unit: `temperature` / `target` (°C),
 `brightness` / `position` / `humidity` (%), `consumption` (W).
@@ -53,11 +64,11 @@ ID=<device id>
 mosquitto_pub -r -t "alfred/devices/$ID/availability" -m online
 mosquitto_pub -r -t "alfred/devices/$ID/state" -m '{"power": true, "consumption": 42}'
 # GET /api/households/{householdId}/devices -> "Online", power "on", consumption 42 W
+mosquitto_sub -t "alfred/devices/$ID/set"   # see the commands sent from the UI
 mosquitto_pub -r -t "alfred/devices/$ID/availability" -m offline
 ```
 
 ## Not covered yet
 
-- Sending commands to the device (`.../set`) comes with CTL-01.
 - Zigbee, Z-Wave, Wi-Fi and Matter devices are still simulated; they
   can be brought in through a bridge that follows the topics above.
