@@ -97,7 +97,7 @@ public class MqttBrokerIntegrationTests : IAsyncLifetime
         await this.StartProtocolAsync();
 
         DeviceState state = await this.WaitForStateAsync(s => s.Status == DeviceStatus.Online);
-        Assert.Contains(new DeviceReading("consumption", "61", "W"), state.Readings);
+        Assert.Contains(state.Readings, r => r.Key == "consumption" && r.Value == "61" && r.Unit == "W" && r.MeasuredAt is not null);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class MqttBrokerIntegrationTests : IAsyncLifetime
         await this.PublishAsync("state", """{"power": false, "consumption": 0}""");
         DeviceState online = await this.WaitForStateAsync(
             s => s.Status == DeviceStatus.Online && s.Readings.Count == 2);
-        Assert.Contains(new DeviceReading("power", "off"), online.Readings);
+        Assert.Contains(online.Readings, r => r.Key == "power" && r.Value == "off" && r.MeasuredAt is not null);
 
         // e.g. the device's last will when it drops.
         await this.PublishAsync("availability", "offline");

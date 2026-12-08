@@ -22,6 +22,49 @@ public class DeviceRepository(
     AppDbContext db
 ) : IDeviceRepository
 {
+    public Task<List<DeviceDetails>> GetSensorDetailsAsync(CancellationToken cancellationToken = default) =>
+        this.QueryDetails().Where(d => d.Model.Type == DeviceType.Sensor).ToListAsync(cancellationToken);
+
+    public async Task SaveSensorReadingsAsync(Guid deviceId, IReadOnlyList<DeviceReading> readings,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var reading in readings.Where(r => r.MeasuredAt is not null))
+        {
+            // Repeated reads of a cached MQTT value must not create new measurements.
+            if (await db.SensorReadings.AnyAsync(r => r.DeviceId == deviceId && r.Key == reading.Key &&
+                    r.MeasuredAt == reading.MeasuredAt, cancellationToken))
+                continue;
+
+            db.SensorReadings.Add(new SensorReading
+            {
+                Id = Guid.NewGuid(),
+                DeviceId = deviceId,
+                Key = reading.Key,
+                Value = reading.Value,
+                Unit = reading.Unit,
+                MeasuredAt = reading.MeasuredAt!.Value
+            });
+        }
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<List<DeviceReading>> GetSensorReadingsAsync(Guid deviceId, DateTime from, DateTime to,
+        CancellationToken cancellationToken = default) =>
+        await db.SensorReadings.AsNoTracking()
+            .Where(r => r.DeviceId == deviceId && r.MeasuredAt >= from && r.MeasuredAt <= to)
+            .OrderBy(r => r.MeasuredAt).ThenBy(r => r.Key)
+            .Select(r => new DeviceReading(r.Key, r.Value, r.Unit, DateTime.SpecifyKind(r.MeasuredAt, DateTimeKind.Utc)))
+            .ToListAsync(cancellationToken);
+
+    public async Task<List<DeviceReading>> GetLatestSensorReadingsAsync(Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        await db.SensorReadings.AsNoTracking()
+            .Where(r => r.DeviceId == deviceId && !db.SensorReadings.Any(newer =>
+                newer.DeviceId == deviceId && newer.Key == r.Key && newer.MeasuredAt > r.MeasuredAt))
+            .OrderBy(r => r.Key)
+            .Select(r => new DeviceReading(r.Key, r.Value, r.Unit, DateTime.SpecifyKind(r.MeasuredAt, DateTimeKind.Utc)))
+            .ToListAsync(cancellationToken);
+
     //
     //  Methods — catalog
     //

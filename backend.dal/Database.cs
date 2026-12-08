@@ -49,6 +49,7 @@ public class AppDbContext(
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<CompatibleDevice> CompatibleDevices => Set<CompatibleDevice>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
 
     // YOURS
 
@@ -59,6 +60,16 @@ public class AppDbContext(
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<SensorReading>(reading =>
+        {
+            reading.Property(r => r.Key).HasMaxLength(100).IsRequired();
+            reading.Property(r => r.Value).HasMaxLength(500).IsRequired();
+            reading.Property(r => r.Unit).HasMaxLength(32);
+            reading.HasIndex(r => new { r.DeviceId, r.MeasuredAt, r.Key });
+            reading.HasOne<Device>().WithMany().HasForeignKey(r => r.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // modelBuilder.Entity<MyExampleModel>(model => {
         //     model.HasOne(model => model.myExampleCategory)

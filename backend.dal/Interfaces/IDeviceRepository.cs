@@ -17,6 +17,14 @@ namespace Backend.DAL.Interfaces;
 
 public interface IDeviceRepository
 {
+    Task<List<DeviceDetails>> GetSensorDetailsAsync(CancellationToken cancellationToken = default);
+    Task SaveSensorReadingsAsync(Guid deviceId, IReadOnlyList<DeviceReading> readings,
+        CancellationToken cancellationToken = default);
+    Task<List<DeviceReading>> GetSensorReadingsAsync(Guid deviceId, DateTime from, DateTime to,
+        CancellationToken cancellationToken = default);
+    Task<List<DeviceReading>> GetLatestSensorReadingsAsync(Guid deviceId,
+        CancellationToken cancellationToken = default);
+
     Task<List<CompatibleDevice>> GetActiveCatalogAsync(
         CancellationToken cancellationToken = default);
 

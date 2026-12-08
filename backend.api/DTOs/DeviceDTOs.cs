@@ -80,7 +80,17 @@ public sealed record CompatibleDeviceResponseDTO(
 public sealed record DeviceReadingResponseDTO(
     string Key,
     string Value,
-    string? Unit);
+    string? Unit,
+    DateTime? MeasuredAt);
+
+public sealed class SensorHistoryRequestDTO
+{
+    [RegularExpression("^(24h|7d)$", ErrorMessage = "Choisissez une période de 24 h ou de 7 jours.")]
+    public string? Period { get; set; }
+}
+
+public sealed record SensorHistoryResponseDTO(string Period, DateTime From, DateTime To,
+    IReadOnlyList<DeviceReadingResponseDTO> Readings);
 
 /**
  * A device of the household with its live state (APP-03).

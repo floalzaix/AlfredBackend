@@ -11,6 +11,12 @@
 
 namespace Backend.Tests.Integration;
 
+using Backend.DAL;
+using Backend.Models;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -34,6 +40,7 @@ public class DeviceIntegrationTests
     private const string SensorId = "8f1f5c2e-0001-4a6b-9c1d-000000000004";
 
     private readonly HttpClient client;
+    private readonly AlfredWebApplicationFactory factory;
 
     //
     //  Constructor
@@ -41,7 +48,81 @@ public class DeviceIntegrationTests
 
     public DeviceIntegrationTests(AlfredWebApplicationFactory factory)
     {
+        this.factory = factory;
         this.client = factory.CreateClient();
+    }
+
+    [Theory]
+    [InlineData("24h", 1)]
+    [InlineData("7d", 2)]
+    public async Task SensorHistory_ShouldFilterPeriodAndAllowMembers(string period, int expected)
+    {
+        var admin = await this.RegisterAsync();
+        var member = await this.RegisterAsync();
+        var household = await this.CreateHouseholdAsync(admin);
+        await this.JoinHouseholdAsync(household, admin, member);
+        var connected = await this.SendAsync(HttpMethod.Post, $"/api/households/{household}/devices", admin,
+            new { compatibleDeviceId = SensorId, name = "History sensor" });
+        connected.EnsureSuccessStatusCode();
+        using var connectedJson = await ReadJsonAsync(connected);
+        var device = connectedJson.RootElement.GetProperty("id").GetGuid();
+        var latest = connectedJson.RootElement.GetProperty("readings")[0];
+        Assert.False(string.IsNullOrEmpty(latest.GetProperty("unit").GetString()));
+        Assert.True(latest.GetProperty("measuredAt").GetDateTime() <= DateTime.UtcNow);
+        using (var scope = this.factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTime.UtcNow;
+            foreach (var age in new[] { -1, 2, 48, 192 })
+                db.SensorReadings.Add(new SensorReading
+                {
+                    Id = Guid.NewGuid(),
+                    DeviceId = device,
+                    Key = "historytest",
+                    Value = age.ToString(),
+                    Unit = "°C",
+                    MeasuredAt = now.AddHours(-age)
+                });
+            await db.SaveChangesAsync();
+        }
+        var response = await this.SendAsync(HttpMethod.Get,
+            $"/api/households/{household}/devices/{device}/readings?period={period}", member);
+        response.EnsureSuccessStatusCode();
+        using var json = await ReadJsonAsync(response);
+        var readings = json.RootElement.GetProperty("readings").EnumerateArray().ToArray();
+        Assert.Equal(expected, readings.Count(r => r.GetProperty("key").GetString() == "historytest"));
+        Assert.Equal(period, json.RootElement.GetProperty("period").GetString());
+        var times = readings.Select(r => r.GetProperty("measuredAt").GetDateTime()).ToArray();
+        Assert.Equal(times.Order(), times);
+    }
+
+    [Fact]
+    public async Task SensorHistory_ShouldReturnEmptyPeriodAndRejectInvalidOrUnauthorizedRequests()
+    {
+        var admin = await this.RegisterAsync();
+        var outsider = await this.RegisterAsync();
+        var household = await this.CreateHouseholdAsync(admin);
+        var response = await this.SendAsync(HttpMethod.Post, $"/api/households/{household}/devices", admin,
+            new { compatibleDeviceId = SensorId, name = "Empty sensor" });
+        response.EnsureSuccessStatusCode();
+        using var created = await ReadJsonAsync(response);
+        var device = created.RootElement.GetProperty("id").GetGuid();
+        using (var scope = this.factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().SensorReadings
+                .Where(r => r.DeviceId == device).ExecuteDeleteAsync();
+        var url = $"/api/households/{household}/devices/{device}/readings";
+        var empty = await this.SendAsync(HttpMethod.Get, url, admin);
+        empty.EnsureSuccessStatusCode();
+        using var json = await ReadJsonAsync(empty);
+        Assert.Empty(json.RootElement.GetProperty("readings").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await this.SendAsync(HttpMethod.Get, url + "?period=30d", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await this.SendAsync(HttpMethod.Get, url, outsider)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await this.client.GetAsync(url)).StatusCode);
+        var lamp = await this.ConnectLampAsync(admin, household, "Not a sensor");
+        Assert.Equal(HttpStatusCode.BadRequest, (await this.SendAsync(HttpMethod.Get,
+            $"/api/households/{household}/devices/{lamp}/readings", admin)).StatusCode);
+        await this.SendAsync(HttpMethod.Delete, $"/api/households/{household}/devices/{device}", admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await this.SendAsync(HttpMethod.Get, url, admin)).StatusCode);
     }
 
     //

@@ -16,6 +16,10 @@ namespace Backend.BLL.Interfaces;
 
 public interface IDeviceService
 {
+    Task<SensorHistory> GetSensorHistoryAsync(Guid userId, Guid householdId, Guid deviceId,
+        string period, CancellationToken cancellationToken = default);
+    Task CollectSensorReadingsAsync(CancellationToken cancellationToken = default);
+
     Task<List<CompatibleDevice>> GetCatalogAsync(
         CancellationToken cancellationToken = default);
 

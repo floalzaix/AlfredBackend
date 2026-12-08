@@ -42,7 +42,8 @@ namespace Backend.BLL.Services;
 
 public class MqttDeviceProtocol(
     IOptions<MqttConfig> mqttConfig,
-    ILogger<MqttDeviceProtocol> logger
+    ILogger<MqttDeviceProtocol> logger,
+    TimeProvider? timeProvider = null
 ) : BackgroundService, IDeviceProtocol
 {
     //
@@ -152,6 +153,8 @@ public class MqttDeviceProtocol(
                 IReadOnlyList<DeviceReading>? readings = ParseState(payload);
                 if (readings is not null)
                 {
+                    var receivedAt = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+                    readings = readings.Select(reading => reading with { MeasuredAt = reading.MeasuredAt ?? receivedAt }).ToArray();
                     this.snapshots.AddOrUpdate(
                         deviceId,
                         _ => new DeviceSnapshot(null, readings),
@@ -268,8 +271,15 @@ public class MqttDeviceProtocol(
             }
 
             var readings = new List<DeviceReading>();
+            DateTime? measuredAt = document.RootElement.TryGetProperty("measuredAt", out var timestamp)
+                && timestamp.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(timestamp.GetString(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out var parsed)
+                ? parsed.UtcDateTime : null;
             foreach (JsonProperty property in document.RootElement.EnumerateObject())
             {
+                if (property.Name.Equals("measuredAt", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 string? value = property.Value.ValueKind switch
                 {
                     JsonValueKind.True => "on",
@@ -282,7 +292,7 @@ public class MqttDeviceProtocol(
                 if (value is not null)
                 {
                     string key = property.Name.ToLowerInvariant();
-                    readings.Add(new DeviceReading(key, value, Units.GetValueOrDefault(key)));
+                    readings.Add(new DeviceReading(key, value, Units.GetValueOrDefault(key), measuredAt));
                 }
             }
 

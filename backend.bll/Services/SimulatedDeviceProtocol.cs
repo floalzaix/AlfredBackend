@@ -62,7 +62,8 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
 
         return Task.FromResult(new DeviceState(
             DeviceStatus.Online,
-            this.Readings(device.Id, model.Type, state)));
+            this.Readings(device.Id, model.Type, state)
+                .Select(reading => reading with { MeasuredAt = timeProvider.GetUtcNow().UtcDateTime }).ToArray()));
     }
 
     public Task DisconnectAsync(

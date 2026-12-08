@@ -103,6 +103,7 @@ public static class DependencyInjection
         //
 
         services.AddHostedService<TokenCleanupBackgroundService>();
+        services.AddHostedService<SensorReadingBackgroundService>();
 
         return services;
     }
