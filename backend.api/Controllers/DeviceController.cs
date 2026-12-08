@@ -90,6 +90,40 @@ public class DeviceController(
         return Results.Ok(ToResponse(device));
     }
 
+    // PIE-04
+    public async Task<IResult> GetRoomDevices(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid roomId,
+        CancellationToken cancellationToken)
+    {
+        List<DeviceWithState> devices = await deviceService.GetRoomDevicesAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            roomId,
+            cancellationToken);
+
+        return Results.Ok(devices.Select(ToResponse));
+    }
+
+    // PIE-03 / PIE-06
+    public async Task<IResult> MoveDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        MoveDeviceRequestDTO request,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.MoveDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            request.RoomId,
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
     public async Task<IResult> DeleteDevice(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,

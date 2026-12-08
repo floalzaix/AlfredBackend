@@ -42,6 +42,21 @@ public interface IDeviceService
         Guid? roomId,
         CancellationToken cancellationToken = default);
 
+    // PIE-04
+    Task<List<DeviceWithState>> GetRoomDevicesAsync(
+        Guid userId,
+        Guid householdId,
+        Guid roomId,
+        CancellationToken cancellationToken = default);
+
+    // PIE-03 / PIE-06: null roomId takes the device out of its room.
+    Task<DeviceWithState> MoveDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        Guid? roomId,
+        CancellationToken cancellationToken = default);
+
     Task DeleteDeviceAsync(
         Guid userId,
         Guid householdId,

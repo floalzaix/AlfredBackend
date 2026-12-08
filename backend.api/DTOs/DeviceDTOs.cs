@@ -54,6 +54,15 @@ public sealed class UpdateDeviceRequestDTO
     public Guid? RoomId { get; set; }
 }
 
+/**
+ * Body of PUT /households/{householdId}/devices/{deviceId}/room
+ * (PIE-03 / PIE-06). A null roomId takes the device out of its room.
+ */
+public sealed class MoveDeviceRequestDTO
+{
+    public Guid? RoomId { get; set; }
+}
+
 //
 //  Responses
 //

@@ -62,6 +62,18 @@ public class DeviceRepository(
             .ToListAsync(cancellationToken);
     }
 
+    public Task<List<DeviceDetails>> GetDetailsByRoomAsync(
+        Guid householdId,
+        Guid roomId,
+        CancellationToken cancellationToken = default)
+    {
+        return this.QueryDetails()
+            .Where(details => details.Device.HouseholdId == householdId
+                && details.Device.RoomId == roomId)
+            .OrderBy(details => details.Device.Name)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<DeviceDetails?> GetDetailsAsync(
         Guid householdId,
         Guid deviceId,
