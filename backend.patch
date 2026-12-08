@@ -1,0 +1,790 @@
+diff --git a/Backend.Tests/Integration/DeviceCatalogIntegrationTests.cs b/Backend.Tests/Integration/DeviceCatalogIntegrationTests.cs
+new file mode 100644
+index 0000000..b19fbc4
+--- /dev/null
++++ b/Backend.Tests/Integration/DeviceCatalogIntegrationTests.cs
+@@ -0,0 +1,240 @@
++/**
++ * SUP-01: the real HTTP pipeline enforces platform roles, validates input,
++ * persists catalog changes and preserves already connected devices.
++ */
++namespace Backend.Tests.Integration;
++
++using Backend.DAL;
++
++using Microsoft.EntityFrameworkCore;
++using Microsoft.Extensions.DependencyInjection;
++
++using System.Net;
++using System.Net.Http.Headers;
++using System.Net.Http.Json;
++using System.Text.Json;
++
++[Collection("Integration")]
++public class DeviceCatalogIntegrationTests
++{
++    private const string Catalog = "/api/admin/device-catalog";
++    private readonly AlfredWebApplicationFactory _factory;
++    private readonly HttpClient _client;
++
++    public DeviceCatalogIntegrationTests(AlfredWebApplicationFactory factory)
++    {
++        _factory = factory;
++        _client = factory.CreateClient();
++    }
++
++    [Fact]
++    public async Task Superadmin_CanCreateEditDeactivate_WithoutLosingConnectedDevices()
++    {
++        string superadmin = await RegisterAsync("Admin");
++        string admin = await RegisterAsync();
++        var household = await SendAsync(HttpMethod.Post, "/api/households", admin, new { name = "Home" });
++        Assert.Equal(HttpStatusCode.Created, household.StatusCode);
++        Guid householdId = (await JsonAsync(household)).GetProperty("id").GetGuid();
++
++        var created = await SendAsync(HttpMethod.Post, Catalog, superadmin, ValidEntry());
++        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
++        var entry = await JsonAsync(created);
++        Guid id = entry.GetProperty("id").GetGuid();
++        Assert.True(entry.GetProperty("isActive").GetBoolean());
++        Assert.Equal("Light", entry.GetProperty("type").GetString());
++        Assert.Equal("Zigbee", entry.GetProperty("protocol").GetString());
++        Assert.Equal("Lamp", entry.GetProperty("name").GetString());
++        Assert.Equal("Maker", entry.GetProperty("manufacturer").GetString());
++
++        var connected = await SendAsync(HttpMethod.Post,
++            $"/api/households/{householdId}/devices", admin,
++            new { compatibleDeviceId = id, name = "Living room" });
++        Assert.Equal(HttpStatusCode.Created, connected.StatusCode);
++        Guid deviceId = (await JsonAsync(connected)).GetProperty("id").GetGuid();
++
++        var edited = await SendAsync(HttpMethod.Put, $"{Catalog}/{id}", superadmin,
++            ValidEntry("Renamed lamp"));
++        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
++        Assert.Equal("Renamed lamp", (await JsonAsync(edited)).GetProperty("name").GetString());
++
++        for (int attempt = 0; attempt < 2; attempt++)
++        {
++            var disabled = await SendAsync(HttpMethod.Patch, $"{Catalog}/{id}", superadmin,
++                new { isActive = false });
++            Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
++            Assert.False((await JsonAsync(disabled)).GetProperty("isActive").GetBoolean());
++        }
++
++        // Metadata edits preserve disabled state.
++        var editedInactive = await SendAsync(HttpMethod.Put, $"{Catalog}/{id}", superadmin,
++            ValidEntry("Inactive lamp"));
++        Assert.False((await JsonAsync(editedInactive)).GetProperty("isActive").GetBoolean());
++
++        var active = await SendAsync(HttpMethod.Get, "/api/devices/catalog", admin);
++        Assert.Equal(HttpStatusCode.OK, active.StatusCode);
++        Assert.DoesNotContain((await JsonAsync(active)).EnumerateArray(),
++            item => item.GetProperty("id").GetGuid() == id);
++        var managed = await SendAsync(HttpMethod.Get, Catalog, superadmin);
++        Assert.Equal(HttpStatusCode.OK, managed.StatusCode);
++        Assert.Contains((await JsonAsync(managed)).EnumerateArray(),
++            item => item.GetProperty("id").GetGuid() == id && !item.GetProperty("isActive").GetBoolean());
++
++        var refused = await SendAsync(HttpMethod.Post,
++            $"/api/households/{householdId}/devices", admin,
++            new { compatibleDeviceId = id, name = "New connection" });
++        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
++
++        var existing = await SendAsync(HttpMethod.Get, $"/api/households/{householdId}/devices", admin);
++        Assert.Equal(HttpStatusCode.OK, existing.StatusCode);
++        Assert.Contains((await JsonAsync(existing)).EnumerateArray(),
++            item => item.GetProperty("id").GetGuid() == deviceId
++                && item.GetProperty("status").GetString() == "Online");
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public async Task HouseholdAdmin_AndOrdinaryUser_CannotManageCatalog(bool createHousehold)
++    {
++        string token = await RegisterAsync();
++        // A genuine household Admin has a global User role.
++        if (createHousehold)
++        {
++            var created = await SendAsync(HttpMethod.Post, "/api/households", token, new { name = "Home" });
++            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
++        }
++        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch })
++        {
++            string url = method == HttpMethod.Put || method == HttpMethod.Patch
++                ? $"{Catalog}/{Guid.NewGuid()}" : Catalog;
++            object? body = method == HttpMethod.Get ? null
++                : method == HttpMethod.Patch ? new { isActive = false } : ValidEntry();
++            var response = await SendAsync(method, url, token, body);
++            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++        }
++    }
++
++    [Fact]
++    public async Task Anonymous_CannotManageCatalog()
++    {
++        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch })
++        {
++            string url = method == HttpMethod.Put || method == HttpMethod.Patch
++                ? $"{Catalog}/{Guid.NewGuid()}" : Catalog;
++            object? body = method == HttpMethod.Get ? null
++                : method == HttpMethod.Patch ? new { isActive = false } : ValidEntry();
++            var response = await SendAsync(method, url, null, body);
++            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
++        }
++    }
++
++    [Fact]
++    public async Task RevokedSuperadminToken_CannotManageCatalog()
++    {
++        string token = await RegisterAsync("Admin");
++        var logout = await SendAsync(HttpMethod.Post, "/api/auth/logout", token);
++        Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
++        var response = await SendAsync(HttpMethod.Post, Catalog, token, ValidEntry());
++        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
++    }
++
++    [Fact]
++    public async Task InvalidInput_Returns400_AndMissingEntryReturns404()
++    {
++        string token = await RegisterAsync("Admin");
++        object[] invalid =
++        [
++            new { name = "", manufacturer = "Maker", type = "Light", protocol = "Zigbee" },
++            new { name = "   ", manufacturer = "Maker", type = "Light", protocol = "Zigbee" },
++            new { name = "Lamp", manufacturer = "  ", type = "Light", protocol = "Zigbee" },
++            new { name = new string('x', 101), manufacturer = "Maker", type = "Light", protocol = "Zigbee" },
++            new { name = "Lamp", manufacturer = new string('x', 101), type = "Light", protocol = "Zigbee" },
++            new { name = "Lamp", manufacturer = "Maker", type = "Unknown", protocol = "Zigbee" },
++            new { name = "Lamp", manufacturer = "Maker", type = "Light", protocol = "Unknown" },
++            new { name = "Lamp", manufacturer = "Maker", type = 999, protocol = 999 },
++            new { name = "Lamp", manufacturer = "Maker" }
++        ];
++        foreach (object body in invalid)
++        {
++            Assert.Equal(HttpStatusCode.BadRequest,
++                (await SendAsync(HttpMethod.Post, Catalog, token, body)).StatusCode);
++            Assert.Equal(HttpStatusCode.BadRequest,
++                (await SendAsync(HttpMethod.Put, $"{Catalog}/{Guid.NewGuid()}", token, body)).StatusCode);
++        }
++        Assert.Equal(HttpStatusCode.BadRequest,
++            (await SendAsync(HttpMethod.Patch, $"{Catalog}/{Guid.NewGuid()}", token, new { })).StatusCode);
++        var missingUpdate = await SendAsync(HttpMethod.Put, $"{Catalog}/{Guid.NewGuid()}", token, ValidEntry());
++        Assert.Equal(HttpStatusCode.NotFound, missingUpdate.StatusCode);
++        Assert.Equal("Appareil introuvable dans le catalogue.",
++            (await JsonAsync(missingUpdate)).GetProperty("detail").GetString());
++        Assert.Equal(HttpStatusCode.NotFound,
++            (await SendAsync(HttpMethod.Patch, $"{Catalog}/{Guid.NewGuid()}", token,
++                new { isActive = false })).StatusCode);
++    }
++
++    [Fact]
++    public async Task MalformedJson_ReturnsSafe400ProblemDetails()
++    {
++        string token = await RegisterAsync("Admin");
++        using var request = new HttpRequestMessage(HttpMethod.Post, Catalog);
++        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
++        request.Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
++        var response = await _client.SendAsync(request);
++        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
++        var problem = await JsonAsync(response);
++        Assert.Equal("Requête invalide.", problem.GetProperty("title").GetString());
++        Assert.Equal("Le contenu de la requête est invalide.", problem.GetProperty("detail").GetString());
++    }
++
++    [Fact]
++    public async Task CurrentProfile_ExposesGlobalRole_ForCatalogNavigation()
++    {
++        foreach (string role in new[] { "User", "Admin" })
++        {
++            string token = await RegisterAsync(role);
++            var response = await SendAsync(HttpMethod.Get, "/api/auth/me", token);
++            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
++            Assert.Equal(role, (await JsonAsync(response)).GetProperty("role").GetString());
++        }
++    }
++
++    private static object ValidEntry(string name = " Lamp ") =>
++        new { name, manufacturer = " Maker ", type = "Light", protocol = "Zigbee" };
++
++    private static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
++    {
++        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
++        return document.RootElement.Clone();
++    }
++
++    private async Task<HttpResponseMessage> SendAsync(
++        HttpMethod method, string url, string? token, object? body = null)
++    {
++        using var request = new HttpRequestMessage(method, url);
++        if (token is not null)
++            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
++        if (body is not null)
++            request.Content = JsonContent.Create(body);
++        return await _client.SendAsync(request);
++    }
++
++    private async Task<string> RegisterAsync(string role = "User")
++    {
++        string email = $"catalog-{Guid.NewGuid():N}@example.com";
++        var registered = await _client.PostAsJsonAsync("/api/auth/register",
++            new { username = $"u{Guid.NewGuid():N}"[..20], email, password = "Password1!" });
++        registered.EnsureSuccessStatusCode();
++        if (role == "User")
++            return (await JsonAsync(registered)).GetProperty("access_token").GetString()!;
++
++        // Test-only provisioning. The public registration endpoint always creates User.
++        using var scope = _factory.Services.CreateScope();
++        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
++        var user = await db.Users.SingleAsync(u => u.Email == email);
++        user.Role = role;
++        await db.SaveChangesAsync();
++        var login = await _client.PostAsJsonAsync("/api/auth/login", new { email, password = "Password1!" });
++        login.EnsureSuccessStatusCode();
++        return (await JsonAsync(login)).GetProperty("access_token").GetString()!;
++    }
++}
+diff --git a/Backend.Tests/Unit/Services/DeviceCatalogServiceTests.cs b/Backend.Tests/Unit/Services/DeviceCatalogServiceTests.cs
+new file mode 100644
+index 0000000..8d7b54e
+--- /dev/null
++++ b/Backend.Tests/Unit/Services/DeviceCatalogServiceTests.cs
+@@ -0,0 +1,115 @@
++/**
++ * SUP-01 business rules. HTTP authorization is covered by integration tests.
++ */
++namespace Backend.Tests.Unit.Services;
++
++using Backend.BLL.Services;
++using Backend.BLL.Interfaces;
++using Backend.DAL.Interfaces;
++using Backend.Models;
++using Backend.Models.Exceptions;
++
++using Moq;
++
++public class DeviceCatalogServiceTests
++{
++    private readonly Mock<IDeviceRepository> _repository = new();
++    private readonly DeviceService _service;
++
++    public DeviceCatalogServiceTests()
++    {
++        _service = new(_repository.Object, Mock.Of<IHouseholdRepository>(),
++            Mock.Of<IRoomRepository>(), Array.Empty<IDeviceProtocol>());
++    }
++
++    [Fact]
++    public async Task Create_TrimsMetadataAndStartsActive()
++    {
++        using var cancellation = new CancellationTokenSource();
++        CompatibleDevice entry = await _service.CreateCatalogEntryAsync(
++            " Lamp ", " Maker ", DeviceType.Light, DeviceProtocol.Zigbee, cancellation.Token);
++
++        Assert.NotEqual(Guid.Empty, entry.Id);
++        Assert.Equal("Lamp", entry.Name);
++        Assert.Equal("Maker", entry.Manufacturer);
++        Assert.Equal(DeviceType.Light, entry.Type);
++        Assert.Equal(DeviceProtocol.Zigbee, entry.Protocol);
++        Assert.True(entry.IsActive);
++        _repository.Verify(r => r.AddCatalogEntryAsync(entry, cancellation.Token), Times.Once);
++    }
++
++    [Fact]
++    public async Task Update_PreservesInactiveStatusAndId()
++    {
++        var entry = new CompatibleDevice { Id = Guid.NewGuid(), IsActive = false };
++        using var cancellation = new CancellationTokenSource();
++        _repository.Setup(r => r.GetCatalogEntryAsync(entry.Id, cancellation.Token)).ReturnsAsync(entry);
++
++        var result = await _service.UpdateCatalogEntryAsync(
++            entry.Id, " New name ", " Maker ", DeviceType.Sensor, DeviceProtocol.Matter,
++            cancellation.Token);
++
++        Assert.Equal(entry.Id, result.Id);
++        Assert.Equal("New name", result.Name);
++        Assert.Equal("Maker", result.Manufacturer);
++        Assert.Equal(DeviceType.Sensor, result.Type);
++        Assert.Equal(DeviceProtocol.Matter, result.Protocol);
++        Assert.False(result.IsActive);
++        _repository.Verify(r => r.UpdateCatalogEntryAsync(entry, cancellation.Token), Times.Once);
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public async Task SetStatus_PreservesMetadataAndPropagatesCancellation(bool isActive)
++    {
++        var entry = new CompatibleDevice
++        {
++            Id = Guid.NewGuid(),
++            Name = "Lamp",
++            Manufacturer = "Maker",
++            Type = DeviceType.Light,
++            Protocol = DeviceProtocol.Zigbee
++        };
++        using var cancellation = new CancellationTokenSource();
++        _repository.Setup(r => r.GetCatalogEntryAsync(entry.Id, cancellation.Token)).ReturnsAsync(entry);
++
++        var result = await _service.SetCatalogEntryStatusAsync(entry.Id, isActive, cancellation.Token);
++
++        Assert.Equal(isActive, result.IsActive);
++        Assert.Equal("Lamp", result.Name);
++        Assert.Equal("Maker", result.Manufacturer);
++        Assert.Equal(DeviceType.Light, result.Type);
++        Assert.Equal(DeviceProtocol.Zigbee, result.Protocol);
++        _repository.Verify(r => r.UpdateCatalogEntryAsync(entry, cancellation.Token), Times.Once);
++        _repository.Verify(r => r.DeleteAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()), Times.Never);
++    }
++
++    [Fact]
++    public async Task MissingEntry_ThrowsNotFoundAndDoesNotSave()
++    {
++        var id = Guid.NewGuid();
++        var error = await Assert.ThrowsAsync<NotFoundException>(() =>
++            _service.UpdateCatalogEntryAsync(id, "Lamp", "Maker", DeviceType.Light,
++                DeviceProtocol.Zigbee, CancellationToken.None));
++        Assert.Equal("Appareil introuvable dans le catalogue.", error.Message);
++
++        await Assert.ThrowsAsync<NotFoundException>(() =>
++            _service.SetCatalogEntryStatusAsync(id, false, CancellationToken.None));
++        _repository.Verify(r => r.UpdateCatalogEntryAsync(
++            It.IsAny<CompatibleDevice>(), It.IsAny<CancellationToken>()), Times.Never);
++    }
++
++    [Fact]
++    public async Task ManagedCatalog_IncludesInactiveEntries()
++    {
++        var entries = new List<CompatibleDevice> { new() { IsActive = false } };
++        using var cancellation = new CancellationTokenSource();
++        _repository.Setup(r => r.GetManagedCatalogAsync(cancellation.Token)).ReturnsAsync(entries);
++
++        var result = await _service.GetManagedCatalogAsync(cancellation.Token);
++
++        Assert.Same(entries, result);
++        _repository.Verify(r => r.GetManagedCatalogAsync(cancellation.Token), Times.Once);
++    }
++}
+diff --git a/Documentation/SUP-01.md b/Documentation/SUP-01.md
+new file mode 100644
+index 0000000..cb0ef38
+--- /dev/null
++++ b/Documentation/SUP-01.md
+@@ -0,0 +1,62 @@
++# SUP-01 — Manage the compatible device catalog
++
++Platform administrators can create, edit and deactivate catalog entries.
++This extends the Device feature introduced by APP-01 to APP-06.
++
++## Authorization
++
++The existing global `User.Role = "Admin"` is the platform administrator
++(superadmin in the user story). Catalog management reuses the `Admin`
++policy, including the active-JTI check. `HouseholdMember.Role = Admin`
++only grants household privileges; it does not grant catalog management.
++Public registration still creates `User` accounts. No public promotion
++endpoint or automatic administrator account is introduced.
++
++## API
++
++All paths below are relative to `/api` and require a bearer token.
++
++| Method | Path | Purpose | Success |
++| --- | --- | --- | --- |
++| GET | `/admin/device-catalog` | List active and inactive entries | 200 |
++| POST | `/admin/device-catalog` | Create an active entry | 201 |
++| PUT | `/admin/device-catalog/{entryId}` | Replace metadata; preserve active status | 200 |
++| PATCH | `/admin/device-catalog/{entryId}` | Set active status | 200 |
++
++POST and PUT body:
++
++```json
++{"name":"White lamp","manufacturer":"Maker","type":"Light","protocol":"Zigbee"}
++```
++
++PATCH body to deactivate:
++
++```json
++{"isActive":false}
++```
++
++Management responses include `id`, `name`, `manufacturer`, `type`,
++`protocol`, and `isActive`. Names and manufacturers are required,
++limited to 100 characters and trimmed. Type and protocol must be valid
++existing `DeviceType` / `DeviceProtocol` values. Missing or invalid
++fields return 400; missing entries return 404. Anonymous requests return
++401. Household administrators and ordinary users return 403 for all
++management operations. Revoked platform administrator tokens return 403.
++
++The existing `GET /devices/catalog` continues to expose only active
++entries with its unchanged APP-01 response. Deactivation is idempotent,
++keeps connected devices and prevents new connections (409). No DELETE
++operation is added. No database migration is needed: `CompatibleDevice`
++and `IsActive` already exist on the reference branch.
++
++## Validation
++
++- Service tests: `DeviceCatalogServiceTests`.
++- HTTP integration tests: `DeviceCatalogIntegrationTests`, using the
++  existing SQLite-backed factory and real authentication pipeline.
++- Run `dotnet build backend.sln` and `dotnet test backend.sln`.
++
++The frontend management screen is available at `/admin/device-catalog`.
++`GET /auth/me` and profile rename responses now include the global
++`role` for navigation and the client guard. API authorization remains
++authoritative: exposing the role does not grant privileges.
+diff --git a/backend.api/Controllers/AuthController.cs b/backend.api/Controllers/AuthController.cs
+index f62f76c..676df24 100644
+--- a/backend.api/Controllers/AuthController.cs
++++ b/backend.api/Controllers/AuthController.cs
+@@ -93,7 +93,8 @@ public class AuthController(
+         {
+             id = user.Id,
+             username = user.Username,
+-            email = user.Email
++            email = user.Email,
++            role = user.Role
+         });
+     }
+ 
+@@ -119,7 +120,8 @@ public class AuthController(
+         {
+             id = user.Id,
+             username = user.Username,
+-            email = user.Email
++            email = user.Email,
++            role = user.Role
+         });
+     }
+ 
+diff --git a/backend.api/Controllers/DeviceController.cs b/backend.api/Controllers/DeviceController.cs
+index 10c94d3..cf62f32 100644
+--- a/backend.api/Controllers/DeviceController.cs
++++ b/backend.api/Controllers/DeviceController.cs
+@@ -30,6 +30,44 @@ public class DeviceController(
+     //  Methods
+     //
+ 
++    public async Task<IResult> GetManagedCatalog(CancellationToken cancellationToken)
++    {
++        var entries = await deviceService.GetManagedCatalogAsync(cancellationToken);
++        return Results.Ok(entries.Select(ToManagedResponse));
++    }
++
++    public async Task<IResult> CreateCatalogEntry(
++        SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
++    {
++        var entry = await deviceService.CreateCatalogEntryAsync(
++            request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
++            cancellationToken);
++        return Results.Created("/api/admin/device-catalog", ToManagedResponse(entry));
++    }
++
++    public async Task<IResult> UpdateCatalogEntry(
++        Guid entryId, SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
++    {
++        var entry = await deviceService.UpdateCatalogEntryAsync(
++            entryId, request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
++            cancellationToken);
++        return Results.Ok(ToManagedResponse(entry));
++    }
++
++    public async Task<IResult> SetCatalogEntryStatus(
++        Guid entryId, SetCatalogEntryStatusRequestDTO request, CancellationToken cancellationToken)
++    {
++        var entry = await deviceService.SetCatalogEntryStatusAsync(
++            entryId, request.IsActive!.Value, cancellationToken);
++        return Results.Ok(ToManagedResponse(entry));
++    }
++
++    private static ManagedCatalogEntryResponseDTO ToManagedResponse(CompatibleDevice entry)
++    {
++        return new(entry.Id, entry.Name, entry.Manufacturer,
++            entry.Type.ToString(), entry.Protocol.ToString(), entry.IsActive);
++    }
++
+     public async Task<IResult> GetCatalog(CancellationToken cancellationToken)
+     {
+         List<CompatibleDevice> catalog = await deviceService.GetCatalogAsync(
+diff --git a/backend.api/DTOs/DeviceDTOs.cs b/backend.api/DTOs/DeviceDTOs.cs
+index 278ff63..d5a0288 100644
+--- a/backend.api/DTOs/DeviceDTOs.cs
++++ b/backend.api/DTOs/DeviceDTOs.cs
+@@ -9,6 +9,9 @@
+ //
+ 
+ using System.ComponentModel.DataAnnotations;
++using System.Text.Json.Serialization;
++
++using Backend.Models;
+ 
+ namespace Backend.API.DTOs;
+ 
+@@ -86,3 +89,42 @@ public sealed record DeviceResponseDTO(
+     CompatibleDeviceResponseDTO Model,
+     string Status,
+     IReadOnlyList<DeviceReadingResponseDTO> Readings);
++
++/**
++ * SUP-01: catalog metadata, independent of household device instances.
++ * New entries are active; status changes use the separate PATCH request.
++ */
++public sealed class SaveCatalogEntryRequestDTO
++{
++    [Required(ErrorMessage = "Le nom de l'appareil est requis.")]
++    [MaxLength(100, ErrorMessage = "Le nom ne doit pas dépasser 100 caractères.")]
++    public string Name { get; set; } = string.Empty;
++
++    [Required(ErrorMessage = "Le fabricant est requis.")]
++    [MaxLength(100, ErrorMessage = "Le fabricant ne doit pas dépasser 100 caractères.")]
++    public string Manufacturer { get; set; } = string.Empty;
++
++    [Required(ErrorMessage = "Le type est requis.")]
++    [EnumDataType(typeof(DeviceType), ErrorMessage = "Le type d'appareil est invalide.")]
++    [JsonConverter(typeof(JsonStringEnumConverter<DeviceType>))]
++    public DeviceType? Type { get; set; }
++
++    [Required(ErrorMessage = "Le protocole est requis.")]
++    [EnumDataType(typeof(DeviceProtocol), ErrorMessage = "Le protocole est invalide.")]
++    [JsonConverter(typeof(JsonStringEnumConverter<DeviceProtocol>))]
++    public DeviceProtocol? Protocol { get; set; }
++}
++
++public sealed class SetCatalogEntryStatusRequestDTO
++{
++    [Required(ErrorMessage = "Le statut actif est requis.")]
++    public bool? IsActive { get; set; }
++}
++
++public sealed record ManagedCatalogEntryResponseDTO(
++    Guid Id,
++    string Name,
++    string Manufacturer,
++    string Type,
++    string Protocol,
++    bool IsActive);
+diff --git a/backend.api/GlobalExceptionHandler.cs b/backend.api/GlobalExceptionHandler.cs
+index e760add..13b08f2 100644
+--- a/backend.api/GlobalExceptionHandler.cs
++++ b/backend.api/GlobalExceptionHandler.cs
+@@ -34,6 +34,25 @@ public class GlobalExceptionHandler(
+         CancellationToken cancellationToken
+     )
+     {
++        // Minimal API body binding throws in Development. Invalid JSON and
++        // enum values remain client errors, with no parser internals exposed.
++        if (exception is BadHttpRequestException badRequest)
++        {
++            _logger.LogWarning(exception, "Invalid HTTP request");
++            httpContext.Response.StatusCode = badRequest.StatusCode;
++            await httpContext.Response.WriteAsJsonAsync(
++                new ProblemDetails
++                {
++                    Status = badRequest.StatusCode,
++                    Title = "Requête invalide.",
++                    Detail = "Le contenu de la requête est invalide.",
++                    Instance = httpContext.Request.Path
++                },
++                cancellationToken
++            );
++            return true;
++        }
++
+         if (exception is AppException appException)
+         {
+             _logger.LogWarning(
+diff --git a/backend.api/Routes/DeviceRoutes.cs b/backend.api/Routes/DeviceRoutes.cs
+index 6d64924..1def87d 100644
+--- a/backend.api/Routes/DeviceRoutes.cs
++++ b/backend.api/Routes/DeviceRoutes.cs
+@@ -36,6 +36,53 @@ public static class DeviceRoutes
+             .Produces<IEnumerable<CompatibleDeviceResponseDTO>>(StatusCodes.Status200OK)
+             .ProducesProblem(StatusCodes.Status401Unauthorized);
+ 
++        //
++        //  Platform catalog (SUP-01)
++        //
++
++        var catalog = mainRouter.MapGroup("/admin/device-catalog")
++            .WithTags("Device catalog administration")
++            .RequireAuthorization("Admin");
++
++        catalog.MapGet("/", async (DeviceController controller, CancellationToken cancellationToken) =>
++                await controller.GetManagedCatalog(cancellationToken))
++            .WithName("GetManagedDeviceCatalog")
++            .Produces<IEnumerable<ManagedCatalogEntryResponseDTO>>(StatusCodes.Status200OK)
++            .ProducesProblem(StatusCodes.Status401Unauthorized)
++            .ProducesProblem(StatusCodes.Status403Forbidden);
++
++        catalog.MapPost("/", async (
++            DeviceController controller, SaveCatalogEntryRequestDTO request,
++            CancellationToken cancellationToken) =>
++                await controller.CreateCatalogEntry(request, cancellationToken))
++            .WithName("CreateDeviceCatalogEntry")
++            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status201Created)
++            .ProducesValidationProblem()
++            .ProducesProblem(StatusCodes.Status401Unauthorized)
++            .ProducesProblem(StatusCodes.Status403Forbidden);
++
++        catalog.MapPut("/{entryId:guid}", async (
++            DeviceController controller, Guid entryId, SaveCatalogEntryRequestDTO request,
++            CancellationToken cancellationToken) =>
++                await controller.UpdateCatalogEntry(entryId, request, cancellationToken))
++            .WithName("UpdateDeviceCatalogEntry")
++            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status200OK)
++            .ProducesValidationProblem()
++            .ProducesProblem(StatusCodes.Status401Unauthorized)
++            .ProducesProblem(StatusCodes.Status403Forbidden)
++            .ProducesProblem(StatusCodes.Status404NotFound);
++
++        catalog.MapPatch("/{entryId:guid}", async (
++            DeviceController controller, Guid entryId, SetCatalogEntryStatusRequestDTO request,
++            CancellationToken cancellationToken) =>
++                await controller.SetCatalogEntryStatus(entryId, request, cancellationToken))
++            .WithName("SetDeviceCatalogEntryStatus")
++            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status200OK)
++            .ProducesValidationProblem()
++            .ProducesProblem(StatusCodes.Status401Unauthorized)
++            .ProducesProblem(StatusCodes.Status403Forbidden)
++            .ProducesProblem(StatusCodes.Status404NotFound);
++
+         //
+         //  Household devices
+         //
+diff --git a/backend.bll/Interfaces/IDeviceService.cs b/backend.bll/Interfaces/IDeviceService.cs
+index 8abcdd7..99a145e 100644
+--- a/backend.bll/Interfaces/IDeviceService.cs
++++ b/backend.bll/Interfaces/IDeviceService.cs
+@@ -16,6 +16,17 @@ namespace Backend.BLL.Interfaces;
+ 
+ public interface IDeviceService
+ {
++    // SUP-01: called only by routes protected with the platform Admin policy.
++    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
++    Task<CompatibleDevice> CreateCatalogEntryAsync(
++        string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
++        CancellationToken cancellationToken);
++    Task<CompatibleDevice> UpdateCatalogEntryAsync(
++        Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
++        CancellationToken cancellationToken);
++    Task<CompatibleDevice> SetCatalogEntryStatusAsync(
++        Guid entryId, bool isActive, CancellationToken cancellationToken);
++
+     Task<List<CompatibleDevice>> GetCatalogAsync(
+         CancellationToken cancellationToken = default);
+ 
+diff --git a/backend.bll/Services/DeviceService.cs b/backend.bll/Services/DeviceService.cs
+index 700c994..05e74de 100644
+--- a/backend.bll/Services/DeviceService.cs
++++ b/backend.bll/Services/DeviceService.cs
+@@ -40,6 +40,63 @@ public class DeviceService(
+     //  Methods
+     //
+ 
++    //
++    //  Methods — platform catalog (SUP-01)
++    //
++
++    public Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken)
++    {
++        return deviceRepository.GetManagedCatalogAsync(cancellationToken);
++    }
++
++    public async Task<CompatibleDevice> CreateCatalogEntryAsync(
++        string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
++        CancellationToken cancellationToken)
++    {
++        var entry = new CompatibleDevice
++        {
++            Id = Guid.NewGuid(),
++            Name = name.Trim(),
++            Manufacturer = manufacturer.Trim(),
++            Type = type,
++            Protocol = protocol,
++            IsActive = true
++        };
++        await deviceRepository.AddCatalogEntryAsync(entry, cancellationToken);
++        return entry;
++    }
++
++    public async Task<CompatibleDevice> UpdateCatalogEntryAsync(
++        Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
++        CancellationToken cancellationToken)
++    {
++        CompatibleDevice entry = await this.GetCatalogEntryOrThrowAsync(entryId, cancellationToken);
++        entry.Name = name.Trim();
++        entry.Manufacturer = manufacturer.Trim();
++        entry.Type = type;
++        entry.Protocol = protocol;
++        // Editing metadata must not silently reactivate an inactive entry.
++        await deviceRepository.UpdateCatalogEntryAsync(entry, cancellationToken);
++        return entry;
++    }
++
++    public async Task<CompatibleDevice> SetCatalogEntryStatusAsync(
++        Guid entryId, bool isActive, CancellationToken cancellationToken)
++    {
++        CompatibleDevice entry = await this.GetCatalogEntryOrThrowAsync(entryId, cancellationToken);
++        entry.IsActive = isActive;
++        // Keep the entry and its FK references: existing devices remain usable.
++        await deviceRepository.UpdateCatalogEntryAsync(entry, cancellationToken);
++        return entry;
++    }
++
++    private async Task<CompatibleDevice> GetCatalogEntryOrThrowAsync(
++        Guid entryId, CancellationToken cancellationToken)
++    {
++        return await deviceRepository.GetCatalogEntryAsync(entryId, cancellationToken)
++            ?? throw new NotFoundException("Appareil introuvable dans le catalogue.");
++    }
++
+     public Task<List<CompatibleDevice>> GetCatalogAsync(
+         CancellationToken cancellationToken = default)
+     {
+diff --git a/backend.dal/Interfaces/IDeviceRepository.cs b/backend.dal/Interfaces/IDeviceRepository.cs
+index f494640..fa3461a 100644
+--- a/backend.dal/Interfaces/IDeviceRepository.cs
++++ b/backend.dal/Interfaces/IDeviceRepository.cs
+@@ -17,6 +17,10 @@ namespace Backend.DAL.Interfaces;
+ 
+ public interface IDeviceRepository
+ {
++    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
++    Task AddCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
++    Task UpdateCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
++
+     Task<List<CompatibleDevice>> GetActiveCatalogAsync(
+         CancellationToken cancellationToken = default);
+ 
+diff --git a/backend.dal/Repositories/DeviceRepository.cs b/backend.dal/Repositories/DeviceRepository.cs
+index a026f08..9882ab5 100644
+--- a/backend.dal/Repositories/DeviceRepository.cs
++++ b/backend.dal/Repositories/DeviceRepository.cs
+@@ -26,6 +26,27 @@ public class DeviceRepository(
+     //  Methods — catalog
+     //
+ 
++    public Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken)
++    {
++        return db.CompatibleDevices.AsNoTracking()
++            .OrderBy(model => model.Type)
++            .ThenBy(model => model.Name)
++            .ThenBy(model => model.Id)
++            .ToListAsync(cancellationToken);
++    }
++
++    public async Task AddCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken)
++    {
++        db.CompatibleDevices.Add(entry);
++        await db.SaveChangesAsync(cancellationToken);
++    }
++
++    public async Task UpdateCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken)
++    {
++        db.CompatibleDevices.Update(entry);
++        await db.SaveChangesAsync(cancellationToken);
++    }
++
+     public Task<List<CompatibleDevice>> GetActiveCatalogAsync(
+         CancellationToken cancellationToken = default)
+     {
