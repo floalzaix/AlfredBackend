@@ -8,10 +8,10 @@
 //  Imports
 //
 
+using Backend.Models;
+
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
-
-using Backend.Models;
 
 namespace Backend.API.DTOs;
 
@@ -66,6 +66,29 @@ public sealed class MoveDeviceRequestDTO
     public Guid? RoomId { get; set; }
 }
 
+/**
+ * Body of POST /households/{householdId}/devices/{deviceId}/commands
+ * (CTL-01 to CTL-03). Only the values to change are sent.
+ */
+public sealed class DeviceCommandRequestDTO
+{
+    // CTL-01
+    public bool? Power { get; set; }
+
+    // CTL-02
+    [Range(0, 100, ErrorMessage = "La luminosité doit être comprise entre 0 et 100 % !")]
+    public int? Brightness { get; set; }
+
+    [RegularExpression(
+        "^#[0-9A-Fa-f]{6}$",
+        ErrorMessage = "La couleur doit être au format #RRGGBB !")]
+    public string? Color { get; set; }
+
+    // CTL-03: 0 = closed, 100 = open.
+    [Range(0, 100, ErrorMessage = "La position du volet doit être comprise entre 0 et 100 % !")]
+    public int? Position { get; set; }
+}
+
 //
 //  Responses
 //
@@ -78,7 +101,8 @@ public sealed record CompatibleDeviceResponseDTO(
     string Name,
     string Manufacturer,
     string Type,
-    string Protocol);
+    string Protocol,
+    bool SupportsColor);
 
 public sealed record DeviceReadingResponseDTO(
     string Key,
@@ -122,6 +146,9 @@ public sealed class SaveCatalogEntryRequestDTO
     [EnumDataType(typeof(DeviceProtocol), ErrorMessage = "Le protocole est invalide.")]
     [JsonConverter(typeof(JsonStringEnumConverter<DeviceProtocol>))]
     public DeviceProtocol? Protocol { get; set; }
+
+    // CTL-02: color lights; ignored for other types. Optional (false).
+    public bool SupportsColor { get; set; }
 }
 
 public sealed class SetCatalogEntryStatusRequestDTO
@@ -136,4 +163,5 @@ public sealed record ManagedCatalogEntryResponseDTO(
     string Manufacturer,
     string Type,
     string Protocol,
+    bool SupportsColor,
     bool IsActive);

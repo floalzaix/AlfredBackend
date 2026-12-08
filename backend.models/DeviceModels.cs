@@ -7,6 +7,7 @@
  *   placed in one of its rooms.
  * - DeviceState / DeviceReading: what the protocol layer reports
  *   (APP-04). Real and simulated devices answer with the same shape.
+ * - DeviceCommand: an action sent to a device (CTL-01 to CTL-03).
  */
 
 //
@@ -59,6 +60,9 @@ public class CompatibleDevice
 
     public DeviceProtocol Protocol { get; set; }
 
+    // CTL-02: color lights accept a color, white ones only brightness.
+    public bool SupportsColor { get; set; }
+
     // Inactive entries stay for already connected devices but are
     // no longer offered (SUP-01 "désactiver une entrée").
     public bool IsActive { get; set; } = true;
@@ -107,4 +111,15 @@ public record DeviceReading(string Key, string Value, string? Unit = null);
 public record DeviceState(
     DeviceStatus Status,
     IReadOnlyList<DeviceReading> Readings
+);
+
+/**
+ * Only the values to change are set (CTL-01 power, CTL-02 brightness
+ * or color, CTL-03 shutter position). Ranges are checked by the API.
+ */
+public record DeviceCommand(
+    bool? Power = null,
+    int? Brightness = null,
+    string? Color = null,
+    int? Position = null
 );

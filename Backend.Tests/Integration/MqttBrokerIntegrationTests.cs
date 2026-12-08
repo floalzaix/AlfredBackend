@@ -116,6 +116,35 @@ public class MqttBrokerIntegrationTests : IAsyncLifetime
         await this.WaitForStateAsync(s => s.Status == DeviceStatus.Offline);
     }
 
+    [Fact]
+    public async Task SendCommand_ShouldPublishOnSetTopicAndShowNewValue()
+    {
+        var received = new TaskCompletionSource<string>();
+        this.fakeDevice!.ApplicationMessageReceivedAsync += args =>
+        {
+            received.TrySetResult(args.ApplicationMessage.ConvertPayloadToString());
+            return Task.CompletedTask;
+        };
+        await this.fakeDevice.SubscribeAsync(
+            new MqttClientFactory().CreateSubscribeOptionsBuilder()
+                .WithTopicFilter($"alfred/devices/{this.device.Id}/set")
+                .Build());
+
+        await this.StartProtocolAsync();
+        await this.PublishAsync("state", """{"power": "on", "consumption": 61}""");
+        await this.WaitForStateAsync(s => s.Status == DeviceStatus.Online);
+
+        DeviceState state = await this.protocol!.SendCommandAsync(
+            this.device, this.plug, new DeviceCommand(Power: false));
+
+        // The device receives the command…
+        string payload = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("""{"power":false}""", payload);
+        // …and the UI shows the change at once, other values kept.
+        Assert.Contains(new DeviceReading("power", "off"), state.Readings);
+        Assert.Contains(new DeviceReading("consumption", "61", "W"), state.Readings);
+    }
+
     //
     //  Helpers
     //

@@ -46,6 +46,9 @@ namespace backend.dal.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<bool>("SupportsColor")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -63,6 +66,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Lumina",
                             Name = "Ampoule connectée blanche",
                             Protocol = "Zigbee",
+                            SupportsColor = false,
                             Type = "Light"
                         },
                         new
@@ -72,6 +76,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Lumina",
                             Name = "Ampoule couleur RGB",
                             Protocol = "Wifi",
+                            SupportsColor = true,
                             Type = "Light"
                         },
                         new
@@ -81,6 +86,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Volta",
                             Name = "Volet roulant motorisé",
                             Protocol = "ZWave",
+                            SupportsColor = false,
                             Type = "Shutter"
                         },
                         new
@@ -90,6 +96,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Sensia",
                             Name = "Capteur température et humidité",
                             Protocol = "Zigbee",
+                            SupportsColor = false,
                             Type = "Sensor"
                         },
                         new
@@ -99,6 +106,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Sensia",
                             Name = "Sonde extérieure température et humidité",
                             Protocol = "Matter",
+                            SupportsColor = false,
                             Type = "Sensor"
                         },
                         new
@@ -108,6 +116,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Plugo",
                             Name = "Prise connectée avec mesure",
                             Protocol = "Mqtt",
+                            SupportsColor = false,
                             Type = "Plug"
                         },
                         new
@@ -117,6 +126,7 @@ namespace backend.dal.Migrations
                             Manufacturer = "Calora",
                             Name = "Thermostat intelligent",
                             Protocol = "Matter",
+                            SupportsColor = false,
                             Type = "Thermostat"
                         });
                 });

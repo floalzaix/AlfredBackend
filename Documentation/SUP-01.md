@@ -36,7 +36,9 @@ PATCH body to deactivate:
 ```
 
 Management responses include `id`, `name`, `manufacturer`, `type`,
-`protocol`, and `isActive`. Names and manufacturers are required,
+`protocol`, `supportsColor` and `isActive`. The create / update body
+accepts an optional `supportsColor` (default `false`, CTL-02); it is
+only kept for `Light` entries. Names and manufacturers are required,
 limited to 100 characters and trimmed. Type and protocol must be valid
 existing `DeviceType` / `DeviceProtocol` values. Missing or invalid
 fields return 400; missing entries return 404. Anonymous requests return

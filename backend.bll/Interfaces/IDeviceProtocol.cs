@@ -36,6 +36,14 @@ public interface IDeviceProtocol
         CompatibleDevice model,
         CancellationToken cancellationToken = default);
 
+    // Apply a command and return the new state (CTL-01 to CTL-03).
+    // Called only for online devices and supported commands.
+    Task<DeviceState> SendCommandAsync(
+        Device device,
+        CompatibleDevice model,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default);
+
     // Forget the device when it leaves the household (APP-06).
     Task DisconnectAsync(
         Device device,

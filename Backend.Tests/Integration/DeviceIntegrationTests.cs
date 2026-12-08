@@ -30,6 +30,9 @@ public class DeviceIntegrationTests
     // Seeded "Ampoule connectée blanche" (Database.cs).
     private const string LampId = "8f1f5c2e-0001-4a6b-9c1d-000000000001";
 
+    // Seeded "Volet roulant motorisé".
+    private const string ShutterId = "8f1f5c2e-0001-4a6b-9c1d-000000000003";
+
     // Seeded "Capteur température et humidité".
     private const string SensorId = "8f1f5c2e-0001-4a6b-9c1d-000000000004";
 
@@ -321,6 +324,93 @@ public class DeviceIntegrationTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Commands_AsMember_ShouldChangeStateAndShowIt()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+        string member = await this.RegisterAsync();
+        await this.JoinHouseholdAsync(householdId, admin, member);
+        string commands = $"/api/households/{householdId}/devices/{deviceId}/commands";
+
+        // CTL-01: turn off.
+        HttpResponseMessage off = await this.SendAsync(HttpMethod.Post, commands, member, new { power = false });
+        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        Assert.Equal("off", await this.ReadingAsync(off, "power"));
+
+        // CTL-04: the device page shows the real state.
+        HttpResponseMessage current = await this.SendAsync(
+            HttpMethod.Get, $"/api/households/{householdId}/devices/{deviceId}", member);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+        Assert.Equal("off", await this.ReadingAsync(current, "power"));
+
+        // CTL-02: brightness.
+        HttpResponseMessage dim = await this.SendAsync(HttpMethod.Post, commands, member, new { brightness = 25 });
+        Assert.Equal("25", await this.ReadingAsync(dim, "brightness"));
+    }
+
+    [Theory]
+    [InlineData(101, null)]
+    [InlineData(-1, null)]
+    [InlineData(null, "rouge")]
+    public async Task Commands_WithOutOfRangeValue_ShouldReturn400(int? brightness, string? color)
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices/{deviceId}/commands",
+            admin,
+            new { brightness, color });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Commands_ShutterPosition_ShouldApplyAndRejectBrightness()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        HttpResponseMessage created = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices",
+            admin,
+            new { compatibleDeviceId = ShutterId, name = "Volet" });
+        Guid deviceId;
+        using (JsonDocument doc = await ReadJsonAsync(created))
+        {
+            deviceId = doc.RootElement.GetProperty("id").GetGuid();
+        }
+        string commands = $"/api/households/{householdId}/devices/{deviceId}/commands";
+
+        // CTL-03: 0 = closed, 100 = open.
+        HttpResponseMessage closed = await this.SendAsync(HttpMethod.Post, commands, admin, new { position = 0 });
+        Assert.Equal("0", await this.ReadingAsync(closed, "position"));
+
+        HttpResponseMessage wrong = await this.SendAsync(HttpMethod.Post, commands, admin, new { brightness = 50 });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+    }
+
+    [Fact]
+    public async Task Commands_AsStranger_ShouldReturn403()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+        string stranger = await this.RegisterAsync();
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices/{deviceId}/commands",
+            stranger,
+            new { power = true });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     //
     //  Helpers
     //
@@ -355,6 +445,15 @@ public class DeviceIntegrationTests
 
         using JsonDocument doc = await ReadJsonAsync(response);
         return doc.RootElement.GetArrayLength();
+    }
+
+    private async Task<string?> ReadingAsync(HttpResponseMessage response, string key)
+    {
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetProperty("readings").EnumerateArray()
+            .Where(reading => reading.GetProperty("key").GetString() == key)
+            .Select(reading => reading.GetProperty("value").GetString())
+            .FirstOrDefault();
     }
 
     private async Task<string> RegisterAsync()

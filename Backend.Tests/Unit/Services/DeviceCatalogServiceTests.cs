@@ -3,8 +3,8 @@
  */
 namespace Backend.Tests.Unit.Services;
 
-using Backend.BLL.Services;
 using Backend.BLL.Interfaces;
+using Backend.BLL.Services;
 using Backend.DAL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
@@ -27,7 +27,7 @@ public class DeviceCatalogServiceTests
     {
         using var cancellation = new CancellationTokenSource();
         CompatibleDevice entry = await _service.CreateCatalogEntryAsync(
-            " Lamp ", " Maker ", DeviceType.Light, DeviceProtocol.Zigbee, cancellation.Token);
+            " Lamp ", " Maker ", DeviceType.Light, DeviceProtocol.Zigbee, true, cancellation.Token);
 
         Assert.NotEqual(Guid.Empty, entry.Id);
         Assert.Equal("Lamp", entry.Name);
@@ -35,6 +35,7 @@ public class DeviceCatalogServiceTests
         Assert.Equal(DeviceType.Light, entry.Type);
         Assert.Equal(DeviceProtocol.Zigbee, entry.Protocol);
         Assert.True(entry.IsActive);
+        Assert.True(entry.SupportsColor);
         _repository.Verify(r => r.AddCatalogEntryAsync(entry, cancellation.Token), Times.Once);
     }
 
@@ -47,13 +48,15 @@ public class DeviceCatalogServiceTests
 
         var result = await _service.UpdateCatalogEntryAsync(
             entry.Id, " New name ", " Maker ", DeviceType.Sensor, DeviceProtocol.Matter,
-            cancellation.Token);
+            true, cancellation.Token);
 
         Assert.Equal(entry.Id, result.Id);
         Assert.Equal("New name", result.Name);
         Assert.Equal("Maker", result.Manufacturer);
         Assert.Equal(DeviceType.Sensor, result.Type);
         Assert.Equal(DeviceProtocol.Matter, result.Protocol);
+        // Only lights can change color, whatever the request says.
+        Assert.False(result.SupportsColor);
         Assert.False(result.IsActive);
         _repository.Verify(r => r.UpdateCatalogEntryAsync(entry, cancellation.Token), Times.Once);
     }
@@ -91,7 +94,7 @@ public class DeviceCatalogServiceTests
         var id = Guid.NewGuid();
         var error = await Assert.ThrowsAsync<NotFoundException>(() =>
             _service.UpdateCatalogEntryAsync(id, "Lamp", "Maker", DeviceType.Light,
-                DeviceProtocol.Zigbee, CancellationToken.None));
+                DeviceProtocol.Zigbee, false, CancellationToken.None));
         Assert.Equal("Appareil introuvable dans le catalogue.", error.Message);
 
         await Assert.ThrowsAsync<NotFoundException>(() =>

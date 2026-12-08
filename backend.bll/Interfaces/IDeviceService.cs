@@ -20,10 +20,10 @@ public interface IDeviceService
     Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
     Task<CompatibleDevice> CreateCatalogEntryAsync(
         string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken);
+        bool supportsColor, CancellationToken cancellationToken);
     Task<CompatibleDevice> UpdateCatalogEntryAsync(
         Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
-        CancellationToken cancellationToken);
+        bool supportsColor, CancellationToken cancellationToken);
     Task<CompatibleDevice> SetCatalogEntryStatusAsync(
         Guid entryId, bool isActive, CancellationToken cancellationToken);
 
@@ -66,6 +66,21 @@ public interface IDeviceService
         Guid householdId,
         Guid deviceId,
         Guid? roomId,
+        CancellationToken cancellationToken = default);
+
+    // CTL-04
+    Task<DeviceWithState> GetDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken = default);
+
+    // CTL-01 to CTL-03
+    Task<DeviceWithState> SendCommandAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommand command,
         CancellationToken cancellationToken = default);
 
     Task DeleteDeviceAsync(
