@@ -9,13 +9,18 @@ namespace Backend.DAL.Repositories;
 public class HouseholdRepository(AppDbContext db) : IHouseholdRepository {
     public async Task<Guid?> AddMemberByCodeAsync(string code, Guid userId) {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        // Keep the invitation active until the membership insert commits.
-        var ids = await db.Database.SqlQuery<Guid>($"""
-            SELECT "Id" FROM "Households" WHERE "InvitationCode" = {code} AND "InvitationCodeExpiresAt" > now() FOR SHARE
-            """).ToListAsync();
-        if (ids.Count == 0) return null;
+        // The conditional update locks the household until the membership commits.
+        var activeInvitation = db.Households
+            .Where(household => household.InvitationCode == code &&
+                household.InvitationCodeExpiresAt > DateTime.UtcNow);
+        var locked = await activeInvitation.ExecuteUpdateAsync(
+            update => update.SetProperty(household => household.InvitationCode, household => household.InvitationCode));
+        if (locked == 0) return null;
 
-        var householdId = ids.Single();
+        var householdId = await db.Households
+            .Where(household => household.InvitationCode == code)
+            .Select(household => household.Id)
+            .SingleAsync();
         db.HouseholdMembers.Add(new HouseholdMember {
             HouseholdId = householdId,
             UserId = userId,
