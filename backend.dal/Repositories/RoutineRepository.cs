@@ -114,16 +114,20 @@ public class RoutineRepository(
         return updated == 1;
     }
 
-    public Task SetThresholdStateAsync(
+    public async Task<bool> TryTransitionThresholdStateAsync(
         Guid routineId,
+        bool? expectedWasMet,
         bool thresholdMet,
         CancellationToken cancellationToken = default)
     {
-        return db.Routines
-            .Where(routine => routine.Id == routineId)
-            .ExecuteUpdateAsync(
-                update => update.SetProperty(routine => routine.ThresholdWasMet, thresholdMet),
-                cancellationToken);
+        IQueryable<Routine> query = db.Routines.Where(
+            routine => routine.Id == routineId && routine.ThresholdWasMet == expectedWasMet);
+
+        int updated = await query.ExecuteUpdateAsync(
+            update => update.SetProperty(routine => routine.ThresholdWasMet, thresholdMet),
+            cancellationToken);
+
+        return updated == 1;
     }
 
     public async Task AddAsync(Routine routine, CancellationToken cancellationToken = default)

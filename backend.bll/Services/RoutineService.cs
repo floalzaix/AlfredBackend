@@ -280,8 +280,14 @@ public class RoutineService(
                 continue;
             }
 
-            await routineRepository.SetThresholdStateAsync(routine.Id, met, cancellationToken);
-            if (met && routine.ThresholdWasMet == false)
+            bool? priorMet = routine.ThresholdWasMet;
+            if (!await routineRepository.TryTransitionThresholdStateAsync(
+                    routine.Id, priorMet, met, cancellationToken))
+            {
+                continue;
+            }
+
+            if (met && priorMet == false)
             {
                 await this.ExecuteAsync(routine, RoutineRunOrigin.Threshold, null, cancellationToken);
                 ran++;
