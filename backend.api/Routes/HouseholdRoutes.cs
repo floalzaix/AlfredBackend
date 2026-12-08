@@ -1,60 +1,124 @@
+/**
+ * REST routes for households, members, and invitation codes.
+ */
+
+//
+//  Imports
+//
+
+using System.Security.Claims;
+
 using Backend.API.Controllers;
 using Backend.API.DTOs;
 
 namespace Backend.API.Routes;
 
+//
+//  Class
+//
+
 public static class HouseholdRoutes
 {
     public static void MapHouseholdRoutes(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet("/households", async (
+        var households = routes.MapGroup("/households")
+            .RequireAuthorization("User")
+            .WithTags("Households");
+
+        households.MapGet("/", async (
             HouseholdController controller,
-            System.Security.Claims.ClaimsPrincipal user,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
                 await controller.List(user, cancellationToken))
-            .RequireAuthorization("User")
             .WithName("ListHouseholds")
-            .Produces<IReadOnlyList<HouseholdListItemResponseDTO>>(StatusCodes.Status200OK)
+            .Produces<IReadOnlyList<HouseholdListItemResponseDTO>>(
+                StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        routes.MapPost("/households", async (
+        households.MapPost("/", async (
             HouseholdController controller,
             CreateHouseholdRequestDTO request,
-            System.Security.Claims.ClaimsPrincipal user,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
                 await controller.Create(request, user, cancellationToken))
-            .RequireAuthorization("User")
             .WithName("CreateHousehold")
-            .Produces<HouseholdCreatedResponseDTO>(StatusCodes.Status201Created)
+            .Produces<HouseholdCreatedResponseDTO>(
+                StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        routes.MapPut("/households/{id:guid}", async (
+        households.MapPut("/{id:guid}", async (
             Guid id,
             HouseholdController controller,
             UpdateHouseholdRequestDTO request,
-            System.Security.Claims.ClaimsPrincipal user,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
                 await controller.Update(id, request, user, cancellationToken))
-            .RequireAuthorization("User")
             .WithName("UpdateHousehold")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        routes.MapDelete("/households/{id:guid}", async (
+        households.MapDelete("/{id:guid}", async (
             Guid id,
             HouseholdController controller,
-            System.Security.Claims.ClaimsPrincipal user,
+            ClaimsPrincipal user,
             CancellationToken cancellationToken) =>
                 await controller.Delete(id, user, cancellationToken))
-            .RequireAuthorization("User")
             .WithName("DeleteHousehold")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        households.MapGet("/{householdId:guid}/members", async (
+            Guid householdId,
+            HouseholdController controller,
+            ClaimsPrincipal user,
+            CancellationToken cancellationToken) =>
+                await controller.ListMembers(
+                    householdId,
+                    user,
+                    cancellationToken))
+            .WithName("ListHouseholdMembers")
+            .Produces<IEnumerable<HouseholdMemberResponseDTO>>(
+                StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        households.MapPost("/{householdId:guid}/invitation-code", async (
+            Guid householdId,
+            HouseholdController controller,
+            ClaimsPrincipal user,
+            CancellationToken cancellationToken) =>
+                await controller.GenerateInvitationCode(
+                    householdId,
+                    user,
+                    cancellationToken))
+            .WithName("GenerateHouseholdInvitationCode")
+            .Produces<InvitationCodeResponseDTO>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // Redeem a code for the authenticated user.
+        households.MapPost("/memberships", async (
+            HouseholdController controller,
+            JoinHouseholdRequestDTO request,
+            ClaimsPrincipal user,
+            CancellationToken cancellationToken) =>
+                await controller.Join(request, user, cancellationToken))
+            .WithName("JoinHouseholdByInvitationCode")
+            .Produces<JoinedHouseholdResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 }

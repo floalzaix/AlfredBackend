@@ -1,22 +1,71 @@
 /**
- * Interface for the HouseholdRepository.
+ * Persistence contract for households and memberships.
  *
- * Only exposes what the room feature needs for now
- * (membership lookup). The FOY / MEM stories will extend it.
+ * Covers CRUD, member listing, invitation codes, and the
+ * membership lookup used by the Room feature.
  */
 
 //
 //  Imports
 //
 
-namespace Backend.DAL.Interfaces;
-
 using Backend.Models;
+
+namespace Backend.DAL.Interfaces;
 
 //
 //  Interface
 //
 
-public interface IHouseholdRepository {
-    Task<HouseholdMember?> GetMemberAsync(Guid householdId, Guid userId);
+public interface IHouseholdRepository
+{
+    Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<Household> CreateHouseholdWithAdminAsync(
+        Household household,
+        HouseholdMember adminMembership,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> UpdateHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        string name,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdMember?> GetMemberAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdMemberInfo[]> ListMembersForUserAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdInvitationState?> GetInvitationStateAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> TrySetInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        string code,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks an active invitation and adds the user as Member.
+    /// Returns null when the code is missing or expired.
+    /// </summary>
+    Task<Guid?> AddMemberByCodeAsync(
+        string code,
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

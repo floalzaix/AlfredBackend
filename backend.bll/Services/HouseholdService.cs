@@ -1,3 +1,14 @@
+/**
+ * Business rules for households: CRUD, member listing,
+ * and invitation codes (generate / redeem).
+ */
+
+//
+//  Imports
+//
+
+using System.Security.Cryptography;
+
 using Backend.BLL.Interfaces;
 using Backend.DAL.Interfaces;
 using Backend.Models;
@@ -5,16 +16,30 @@ using Backend.Models.Exceptions;
 
 namespace Backend.BLL.Services;
 
-public class HouseholdService(IHouseholdRepo householdRepository) : IHouseholdService
+//
+//  Class
+//
+
+public class HouseholdService(
+    IHouseholdRepository householdRepository
+) : IHouseholdService
 {
+    private const string InvitationAlphabet =
+        "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
     public Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
-        Guid userId, CancellationToken cancellationToken = default)
+        Guid userId,
+        CancellationToken cancellationToken = default)
     {
-        return householdRepository.GetHouseholdsForUserAsync(userId, cancellationToken);
+        return householdRepository.GetHouseholdsForUserAsync(
+            userId,
+            cancellationToken);
     }
 
     public async Task<Household> CreateHouseholdAsync(
-        string name, Guid creatorUserId, CancellationToken cancellationToken = default)
+        string name,
+        Guid creatorUserId,
+        CancellationToken cancellationToken = default)
     {
         var normalizedName = name.Trim();
         var now = DateTime.UtcNow;
@@ -23,6 +48,7 @@ public class HouseholdService(IHouseholdRepo householdRepository) : IHouseholdSe
             Id = Guid.NewGuid(),
             Name = normalizedName,
             InvitationCode = null,
+            InvitationCodeExpiresAt = null,
             CreatedAt = now
         };
 
@@ -35,24 +61,127 @@ public class HouseholdService(IHouseholdRepo householdRepository) : IHouseholdSe
         };
 
         return await householdRepository.CreateHouseholdWithAdminAsync(
-            household, adminMembership, cancellationToken);
+            household,
+            adminMembership,
+            cancellationToken);
     }
 
     public async Task UpdateHouseholdAsync(
-        Guid householdId, Guid userId, string name, CancellationToken cancellationToken = default)
+        Guid householdId,
+        Guid userId,
+        string name,
+        CancellationToken cancellationToken = default)
     {
         var updated = await householdRepository.UpdateHouseholdAsync(
-            householdId, userId, name.Trim(), cancellationToken);
+            householdId,
+            userId,
+            name.Trim(),
+            cancellationToken);
+
         if (!updated)
-            throw new NotFoundException("Foyer introuvable ou droits insuffisants.");
+        {
+            throw new NotFoundException(
+                "Foyer introuvable ou droits insuffisants.");
+        }
     }
 
     public async Task DeleteHouseholdAsync(
-        Guid householdId, Guid userId, CancellationToken cancellationToken = default)
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
     {
         var deleted = await householdRepository.DeleteHouseholdAsync(
-            householdId, userId, cancellationToken);
+            householdId,
+            userId,
+            cancellationToken);
+
         if (!deleted)
-            throw new NotFoundException("Foyer introuvable ou droits insuffisants.");
+        {
+            throw new NotFoundException(
+                "Foyer introuvable ou droits insuffisants.");
+        }
+    }
+
+    public async Task<HouseholdMemberInfo[]> ListMembersAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var members = await householdRepository.ListMembersForUserAsync(
+            householdId,
+            userId,
+            cancellationToken);
+
+        // An accessible household always includes the requesting user.
+        if (members.Length == 0)
+        {
+            throw new NotFoundException(
+                "Foyer introuvable ou inaccessible.");
+        }
+
+        return members;
+    }
+
+    // Return the active code or create one valid for 24 hours.
+    public async Task<string> GetOrGenerateInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            var state = await householdRepository.GetInvitationStateAsync(
+                householdId,
+                userId,
+                cancellationToken)
+                ?? throw new NotFoundException("Foyer introuvable.");
+
+            if (state.Role != HouseholdRole.Admin)
+            {
+                throw new ForbiddenException(
+                    "Seul un administrateur du foyer peut générer un code d’invitation.");
+            }
+
+            if (state.Code is not null
+                && state.ExpiresAt > DateTime.UtcNow)
+            {
+                return state.Code;
+            }
+
+            var code = RandomNumberGenerator.GetString(
+                InvitationAlphabet,
+                16);
+
+            if (await householdRepository.TrySetInvitationCodeAsync(
+                    householdId,
+                    userId,
+                    code,
+                    cancellationToken))
+            {
+                return code;
+            }
+
+            // Another request set the code, membership changed,
+            // or the unique index rejected a collision.
+        }
+    }
+
+    public async Task<Guid> JoinByInvitationCodeAsync(
+        string invitationCode,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var householdId = await householdRepository.AddMemberByCodeAsync(
+            invitationCode.ToUpperInvariant(),
+            userId,
+            cancellationToken);
+
+        if (householdId is null)
+        {
+            throw new NotFoundException(
+                "Code d’invitation invalide ou expiré.");
+        }
+
+        return householdId.Value;
     }
 }

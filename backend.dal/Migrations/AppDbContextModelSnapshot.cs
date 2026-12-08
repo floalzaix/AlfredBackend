@@ -16,217 +16,180 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-            modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
-                .HasAnnotation("Relational:MaxIdentifierLength", 63);
-
-            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-            modelBuilder.Entity("Backend.Models.Household", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("InvitationCode")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("InvitationCode")
-                        .IsUnique();
-
-                    b.ToTable("Households");
-                });
-
-            modelBuilder.Entity("Backend.Models.HouseholdMember", b =>
-                {
-                    b.Property<Guid>("HouseholdId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("JoinedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.HasKey("HouseholdId", "UserId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("HouseholdMembers");
-                });
-
-            modelBuilder.Entity("Backend.Models.Room", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("HouseholdId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("HouseholdId", "Name")
-                        .IsUnique();
-
-                    b.ToTable("Rooms");
-                });
-
-            modelBuilder.Entity("Backend.Models.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Email")
-                        .IsUnique();
-
-                    b.ToTable("Users");
-                });
-
-            modelBuilder.Entity("Backend.Models.UserToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
         modelBuilder
             .HasAnnotation("ProductVersion", "10.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("Backend.Models.Household", b =>
-        {
-            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-            b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
-            b.Property<string>("InvitationCode").HasMaxLength(16).HasColumnType("character varying(16)");
-            b.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)");
-            b.HasKey("Id");
-            b.HasIndex("InvitationCode").IsUnique();
-            b.ToTable("Households");
-        });
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("InvitationCode")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTime?>("InvitationCodeExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("InvitationCode")
+                    .IsUnique();
+
+                b.ToTable("Households");
+            });
 
         modelBuilder.Entity("Backend.Models.HouseholdMember", b =>
-        {
-            b.Property<Guid>("HouseholdId").HasColumnType("uuid");
-            b.Property<Guid>("UserId").HasColumnType("uuid");
-            b.Property<DateTime>("JoinedAt").HasColumnType("timestamp with time zone");
-            b.Property<string>("Role").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)");
-            b.HasKey("HouseholdId", "UserId");
-            b.HasIndex("UserId");
-            b.ToTable("HouseholdMembers");
-        });
+            {
+                b.Property<Guid>("HouseholdId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.HasKey("HouseholdId", "UserId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("HouseholdMembers");
+            });
+
+        modelBuilder.Entity("Backend.Models.Room", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("HouseholdId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HouseholdId", "Name")
+                    .IsUnique();
+
+                b.ToTable("Rooms");
+            });
 
         modelBuilder.Entity("Backend.Models.User", b =>
-        {
-            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-            b.Property<string>("Email").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
-            b.Property<string>("PasswordHash").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)");
-            b.Property<string>("Role").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
-            b.Property<string>("Username").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
-            b.HasKey("Id");
-            b.HasIndex("Email").IsUnique();
-            b.ToTable("Users");
-        });
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("Username")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Email")
+                    .IsUnique();
+
+                b.ToTable("Users");
+            });
 
         modelBuilder.Entity("Backend.Models.UserToken", b =>
-        {
-            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
-            b.Property<DateTime>("ExpiresAt").HasColumnType("timestamp with time zone");
-            b.Property<string>("Jti").IsRequired().HasColumnType("text");
-            b.Property<Guid>("UserId").HasColumnType("uuid");
-            b.HasKey("Id");
-            b.HasIndex("ExpiresAt");
-            b.HasIndex("Jti").IsUnique();
-            b.HasIndex("UserId");
-            b.ToTable("UserTokens");
-        });
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Jti")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("Jti")
+                    .IsUnique();
+
+                b.HasIndex("UserId");
+
+                b.ToTable("UserTokens");
+            });
 
         modelBuilder.Entity("Backend.Models.HouseholdMember", b =>
-        {
-            b.HasOne("Backend.Models.Household", null).WithMany().HasForeignKey("HouseholdId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-            b.HasOne("Backend.Models.User", null).WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-        });
+            {
+                b.HasOne("Backend.Models.Household", null)
+                    .WithMany()
+                    .HasForeignKey("HouseholdId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Backend.Models.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Backend.Models.Room", b =>
+            {
+                b.HasOne("Backend.Models.Household", null)
+                    .WithMany()
+                    .HasForeignKey("HouseholdId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
         modelBuilder.Entity("Backend.Models.UserToken", b =>
-        {
-            b.HasOne("Backend.Models.User", null).WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade).IsRequired();
-        });
-
-            modelBuilder.Entity("Backend.Models.HouseholdMember", b =>
-                {
-                    b.HasOne("Backend.Models.Household", null)
-                        .WithMany()
-                        .HasForeignKey("HouseholdId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Backend.Models.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Backend.Models.Room", b =>
-                {
-                    b.HasOne("Backend.Models.Household", null)
-                        .WithMany()
-                        .HasForeignKey("HouseholdId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Backend.Models.UserToken", b =>
-                {
-                    b.HasOne("Backend.Models.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+            {
+                b.HasOne("Backend.Models.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 #pragma warning restore 612, 618
     }
 }

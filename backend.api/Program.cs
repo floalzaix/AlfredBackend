@@ -124,9 +124,6 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
-// Path base must be early so auth / routing see /api correctly.
-app.UsePathBase("/api");
-
 //
 //  Path base
 //
@@ -134,6 +131,7 @@ app.UsePathBase("/api");
 // Must run before routing, otherwise the endpoints are matched
 // again after UseAuthorization and every protected route fails
 // with "a middleware was not found that supports authorization".
+// Path base must also be early so auth / routing see /api correctly.
 app.UsePathBase("/api");
 app.UseRouting();
 

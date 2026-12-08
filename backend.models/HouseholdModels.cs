@@ -18,11 +18,6 @@ namespace Backend.Models;
 //  Enum
 //
 
-public enum HouseholdRole {
-using System.ComponentModel.DataAnnotations;
-
-namespace Backend.Models;
-
 public enum HouseholdRole
 {
     Admin,
@@ -33,21 +28,16 @@ public enum HouseholdRole
 //  Classes
 //
 
-public class Household {
-    public Guid Id { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    // Null when no invitation code is active (see MEM-06).
 public class Household
 {
-    [Key]
     public Guid Id { get; set; }
 
-    [Required]
     public string Name { get; set; } = string.Empty;
 
+    // Null when no invitation code is active.
     public string? InvitationCode { get; set; }
+
+    public DateTime? InvitationCodeExpiresAt { get; set; }
 
     public DateTime CreatedAt { get; set; }
 }
@@ -58,7 +48,6 @@ public class Household
  * The primary key is (HouseholdId, UserId) so a user
  * cannot join the same household twice.
  */
-public class HouseholdMember {
 public class HouseholdMember
 {
     public Guid HouseholdId { get; set; }
@@ -75,3 +64,12 @@ public record HouseholdListItem(
     string Name,
     DateTime CreatedAt,
     HouseholdRole Role);
+
+public record HouseholdMemberInfo(
+    string Username,
+    HouseholdRole Role);
+
+public sealed record HouseholdInvitationState(
+    HouseholdRole Role,
+    string? Code,
+    DateTime? ExpiresAt);

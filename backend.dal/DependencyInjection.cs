@@ -75,7 +75,6 @@ public static class DependencyInjection
         services.AddScoped<IAuthRepo, AuthRepo>();
         services.AddScoped<IHouseholdRepository, HouseholdRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
-        services.AddScoped<IHouseholdRepo, HouseholdRepo>();
 
         return services;
     }

@@ -1,21 +1,21 @@
 /**
  * The goal of this class is to register the Models that you
- * wnat to persist (save to the db.
- * 
+ * want to persist (save to the db).
+ *
  * It will be instantiated by the DI (Dependency Injection) of this
- * projet (Backend.DAL) using this syntaxe : 
+ * project (Backend.DAL) using this syntax:
  * build.Services.AddDbContext<AppDbContext>(...)
- * It basically says that when asked an AppDbContexte, it should
- * give the DbContext herited class (AppDbContext) instantiated
+ * It basically says that when asked an AppDbContext, it should
+ * give the DbContext inherited class (AppDbContext) instantiated
  * with the given options and all the models.
- * 
- * The seconde purpose of registering the models here is that the
+ *
+ * The second purpose of registering the models here is that the
  * migration process checks the listed models and creates them in the
  * database once updated.
- * 
+ *
  * There is also a part for the constraints as you can for instance
  * have a foreign on an Entity that you want to find back in the db.
- * 
+ *
  * Meant to be used only in the repositories.
  */
 
@@ -74,26 +74,6 @@ public class AppDbContext(
             user.Property(u => u.Role).HasMaxLength(32);
         });
 
-        modelBuilder.Entity<Household>(household => {
-            household.Property(h => h.Name).HasMaxLength(100).IsRequired();
-            household.Property(h => h.InvitationCode).HasMaxLength(16);
-            household.HasIndex(h => h.InvitationCode).IsUnique();
-        });
-
-        modelBuilder.Entity<HouseholdMember>(member => {
-            member.HasKey(m => new { m.HouseholdId, m.UserId });
-            member.Property(m => m.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
-            member.HasOne<Household>()
-                .WithMany()
-                .HasForeignKey(m => m.HouseholdId)
-                .OnDelete(DeleteBehavior.Cascade);
-            member.HasOne<User>()
-                .WithMany()
-                .HasForeignKey(m => m.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<UserToken>(userToken => {
         modelBuilder.Entity<UserToken>(userToken =>
         {
             userToken.HasOne<User>()
@@ -104,17 +84,20 @@ public class AppDbContext(
             userToken.HasIndex(ut => ut.ExpiresAt);
         });
 
-        modelBuilder.Entity<Household>(household => {
+        modelBuilder.Entity<Household>(household =>
+        {
             household.Property(h => h.Name).HasMaxLength(100).IsRequired();
             household.Property(h => h.InvitationCode).HasMaxLength(16);
             household.HasIndex(h => h.InvitationCode).IsUnique();
         });
 
-        modelBuilder.Entity<HouseholdMember>(member => {
+        modelBuilder.Entity<HouseholdMember>(member =>
+        {
             member.HasKey(m => new { m.HouseholdId, m.UserId });
             member.Property(m => m.Role)
                 .HasConversion<string>()
-                .HasMaxLength(16);
+                .HasMaxLength(16)
+                .IsRequired();
             member.HasOne<Household>()
                 .WithMany()
                 .HasForeignKey(m => m.HouseholdId)
@@ -125,7 +108,8 @@ public class AppDbContext(
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<Room>(room => {
+        modelBuilder.Entity<Room>(room =>
+        {
             room.Property(r => r.Name).HasMaxLength(100).IsRequired();
             room.HasOne<Household>()
                 .WithMany()
