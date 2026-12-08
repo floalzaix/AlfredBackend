@@ -7,12 +7,12 @@
 //  Imports
 //
 
-using System.Security.Cryptography;
-
 using Backend.BLL.Interfaces;
 using Backend.DAL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
+
+using System.Security.Cryptography;
 
 namespace Backend.BLL.Services;
 

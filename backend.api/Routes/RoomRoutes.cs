@@ -9,10 +9,10 @@
 //  Imports
 //
 
-using System.Security.Claims;
-
-using Backend.API.DTOs;
 using Backend.API.Controllers;
+using Backend.API.DTOs;
+
+using System.Security.Claims;
 
 namespace Backend.API.Routes;
 
@@ -20,8 +20,10 @@ namespace Backend.API.Routes;
 //  Class
 //
 
-public static class RoomRoutes {
-    public static void MapRoomRoutes(this IEndpointRouteBuilder mainRouter) {
+public static class RoomRoutes
+{
+    public static void MapRoomRoutes(this IEndpointRouteBuilder mainRouter)
+    {
         var roomRouter = mainRouter
             .MapGroup("/households/{householdId:guid}/rooms")
             .WithTags("Rooms")
@@ -36,7 +38,8 @@ public static class RoomRoutes {
             RoomController roomController,
             ClaimsPrincipal claimsPrincipal,
             Guid householdId
-        ) => {
+        ) =>
+        {
             return await roomController.GetRooms(claimsPrincipal, householdId);
         })
         .Produces<List<RoomSummaryResponseDTO>>(StatusCodes.Status200OK)
@@ -50,7 +53,8 @@ public static class RoomRoutes {
             ClaimsPrincipal claimsPrincipal,
             Guid householdId,
             CreateRoomRequestDTO createRoomRequestDTO
-        ) => {
+        ) =>
+        {
             return await roomController.CreateRoom(
                 claimsPrincipal,
                 householdId,
@@ -71,7 +75,8 @@ public static class RoomRoutes {
             Guid householdId,
             Guid roomId,
             UpdateRoomRequestDTO updateRoomRequestDTO
-        ) => {
+        ) =>
+        {
             return await roomController.RenameRoom(
                 claimsPrincipal,
                 householdId,
@@ -92,7 +97,8 @@ public static class RoomRoutes {
             ClaimsPrincipal claimsPrincipal,
             Guid householdId,
             Guid roomId
-        ) => {
+        ) =>
+        {
             return await roomController.DeleteRoom(
                 claimsPrincipal,
                 householdId,

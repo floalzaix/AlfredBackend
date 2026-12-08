@@ -50,10 +50,12 @@ public class UnauthorizedException : AppException
 //  ForbiddenException
 //
 
-public class ForbiddenException : AppException {
+public class ForbiddenException : AppException
+{
     public ForbiddenException(
         string message = "Accès refusé."
-    ) : base(message, 403, "Accès refusé") {
+    ) : base(message, 403, "Accès refusé")
+    {
     }
 }
 
@@ -87,8 +89,10 @@ public class ConflictException : AppException
 //  BadRequestException
 //
 
-public class BadRequestException : AppException {
+public class BadRequestException : AppException
+{
     public BadRequestException(string message = "La requête est invalide.")
-        : base(message, 400, "Requête invalide") {
+        : base(message, 400, "Requête invalide")
+    {
     }
 }

@@ -9,12 +9,12 @@
 //  Imports
 //
 
-using System.Security.Claims;
-
 using Backend.API.DTOs;
 using Backend.BLL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
+
+using System.Security.Claims;
 
 namespace Backend.API.Controllers;
 
@@ -24,7 +24,8 @@ namespace Backend.API.Controllers;
 
 public class RoomController(
     IRoomService _roomService
-) {
+)
+{
     //
     //  Methods
     //
@@ -33,7 +34,8 @@ public class RoomController(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
         CreateRoomRequestDTO createRoomRequestDTO
-    ) {
+    )
+    {
         Room room = await _roomService.CreateRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
@@ -49,13 +51,15 @@ public class RoomController(
     public async Task<IResult> GetRooms(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId
-    ) {
+    )
+    {
         List<RoomSummary> rooms = await _roomService.GetRoomsAsync(
             GetUserId(claimsPrincipal),
             householdId
         );
 
-        return Results.Ok(rooms.Select(r => new RoomSummaryResponseDTO {
+        return Results.Ok(rooms.Select(r => new RoomSummaryResponseDTO
+        {
             Id = r.Id,
             HouseholdId = r.HouseholdId,
             Name = r.Name,
@@ -68,7 +72,8 @@ public class RoomController(
         Guid householdId,
         Guid roomId,
         UpdateRoomRequestDTO updateRoomRequestDTO
-    ) {
+    )
+    {
         Room room = await _roomService.RenameRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
@@ -83,7 +88,8 @@ public class RoomController(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
         Guid roomId
-    ) {
+    )
+    {
         await _roomService.DeleteRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
@@ -97,18 +103,22 @@ public class RoomController(
     //  Helpers
     //
 
-    private static Guid GetUserId(ClaimsPrincipal claimsPrincipal) {
+    private static Guid GetUserId(ClaimsPrincipal claimsPrincipal)
+    {
         string? sub = claimsPrincipal.FindFirst("sub")?.Value;
 
-        if (!Guid.TryParse(sub, out Guid userId)) {
+        if (!Guid.TryParse(sub, out Guid userId))
+        {
             throw new UnauthorizedException();
         }
 
         return userId;
     }
 
-    private static RoomResponseDTO ToResponse(Room room) {
-        return new RoomResponseDTO {
+    private static RoomResponseDTO ToResponse(Room room)
+    {
+        return new RoomResponseDTO
+        {
             Id = room.Id,
             HouseholdId = room.HouseholdId,
             Name = room.Name

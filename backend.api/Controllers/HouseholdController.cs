@@ -6,10 +6,10 @@
 //  Imports
 //
 
-using System.Security.Claims;
-
 using Backend.API.DTOs;
 using Backend.BLL.Interfaces;
+
+using System.Security.Claims;
 
 namespace Backend.API.Controllers;
 
