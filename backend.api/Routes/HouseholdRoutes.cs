@@ -6,10 +6,10 @@
 //  Imports
 //
 
-using System.Security.Claims;
-
 using Backend.API.Controllers;
 using Backend.API.DTOs;
+
+using System.Security.Claims;
 
 namespace Backend.API.Routes;
 

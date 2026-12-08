@@ -163,4 +163,119 @@ public class AuthService(
     {
         return await this.userRepository.GetUserById(userId);
     }
+
+    /**
+     * AUTH-05: change the username shown to the other members.
+     *
+     * Usernames are unique, case-insensitive (409 otherwise). The
+     * "name" claim of already issued tokens keeps the old value until
+     * the next login; clients read the profile from /auth/me.
+     */
+    public async Task<User> UpdateUsername(string userId, string username)
+    {
+        User user = await this.getUserOrThrow(userId);
+        string trimmed = username.Trim();
+
+        if (trimmed == user.Username)
+        {
+            return user;
+        }
+
+        if (await this.userRepository.ExistsUsername(trimmed, user.Id))
+        {
+            throw new ConflictException("Ce nom d'utilisateur est déjà pris.");
+        }
+
+        user.Username = trimmed;
+        await this.userRepository.UpdateUser(user);
+
+        return user;
+    }
+
+    /**
+     * AUTH-06: change the password from the profile.
+     *
+     * The current password is required (403 if wrong, not 401, so the
+     * client does not take it for an expired session). Every other
+     * session is revoked; the one making the request stays valid.
+     */
+    public async Task ChangePassword(
+        string userId,
+        string currentJti,
+        string currentPassword,
+        string newPassword
+    )
+    {
+        User user = await this.getUserOrThrow(userId);
+
+        this.verifyPasswordOrThrow(
+            user,
+            currentPassword,
+            "Le mot de passe actuel est incorrect."
+        );
+
+        user.PasswordHash = passwordHasher.HashPassword(user, newPassword);
+        await this.userRepository.UpdateUser(user);
+        await this.userRepository.DeleteUserTokensExcept(user.Id, currentJti);
+    }
+
+    /**
+     * AUTH-07: delete the account after a password confirmation.
+     *
+     * A household must always keep an admin: if the user is its last
+     * one, they must first promote someone or delete the household.
+     * Memberships and tokens are removed by the FK cascade.
+     */
+    public async Task DeleteAccount(string userId, string password)
+    {
+        User user = await this.getUserOrThrow(userId);
+
+        this.verifyPasswordOrThrow(
+            user,
+            password,
+            "Mot de passe incorrect."
+        );
+
+        List<string> blockingHouseholds =
+            await this.userRepository.GetHouseholdsWhereLastAdmin(user.Id);
+
+        if (blockingHouseholds.Count > 0)
+        {
+            throw new ConflictException(
+                "Vous êtes le dernier administrateur de : "
+                + string.Join(", ", blockingHouseholds)
+                + ". Nommez un autre administrateur ou supprimez ces foyers avant de supprimer votre compte."
+            );
+        }
+
+        await this.userRepository.DeleteUser(user);
+    }
+
+    //
+    //  Helpers
+    //
+
+    private async Task<User> getUserOrThrow(string userId)
+    {
+        return await this.userRepository.GetUserById(userId)
+            ?? throw new NotFoundException("Utilisateur introuvable.");
+    }
+
+    private void verifyPasswordOrThrow(
+        User user,
+        string password,
+        string forbiddenMessage
+    )
+    {
+        PasswordVerificationResult result = passwordHasher.VerifyHashedPassword(
+            user,
+            user.PasswordHash,
+            password
+        );
+
+        if (result == PasswordVerificationResult.Failed)
+        {
+            throw new ForbiddenException(forbiddenMessage);
+        }
+    }
 }

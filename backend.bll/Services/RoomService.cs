@@ -14,10 +14,10 @@
 
 namespace Backend.BLL.Services;
 
-using Backend.Models;
-using Backend.Models.Exceptions;
 using Backend.BLL.Interfaces;
 using Backend.DAL.Interfaces;
+using Backend.Models;
+using Backend.Models.Exceptions;
 
 //
 //  Class
@@ -26,7 +26,8 @@ using Backend.DAL.Interfaces;
 public class RoomService(
     IRoomRepository _roomRepository,
     IHouseholdRepository _householdRepository
-) : IRoomService {
+) : IRoomService
+{
     //
     //  Methods
     //
@@ -35,7 +36,8 @@ public class RoomService(
         Guid userId,
         Guid householdId,
         string name
-    ) {
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -44,13 +46,15 @@ public class RoomService(
 
         string trimmedName = name.Trim();
 
-        if (await _roomRepository.ExistsByNameAsync(householdId, trimmedName)) {
+        if (await _roomRepository.ExistsByNameAsync(householdId, trimmedName))
+        {
             throw new ConflictException(
                 "Une pièce porte déjà ce nom dans ce foyer."
             );
         }
 
-        var room = new Room {
+        var room = new Room
+        {
             Id = Guid.NewGuid(),
             HouseholdId = householdId,
             Name = trimmedName
@@ -68,7 +72,8 @@ public class RoomService(
     public async Task<List<RoomSummary>> GetRoomsAsync(
         Guid userId,
         Guid householdId
-    ) {
+    )
+    {
         await GetMemberOrThrowAsync(householdId, userId);
 
         return await _roomRepository.GetSummariesByHouseholdAsync(householdId);
@@ -82,7 +87,8 @@ public class RoomService(
         Guid householdId,
         Guid roomId,
         string name
-    ) {
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -96,7 +102,8 @@ public class RoomService(
             householdId,
             trimmedName,
             excludedRoomId: room.Id
-        )) {
+        ))
+        {
             throw new ConflictException(
                 "Une pièce porte déjà ce nom dans ce foyer."
             );
@@ -119,7 +126,8 @@ public class RoomService(
         Guid userId,
         Guid householdId,
         Guid roomId
-    ) {
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -142,20 +150,23 @@ public class RoomService(
         Guid householdId,
         Guid userId,
         string forbiddenMessage
-    ) {
+    )
+    {
         HouseholdMember member = await GetMemberOrThrowAsync(
             householdId,
             userId
         );
 
-        if (member.Role != HouseholdRole.Admin) {
+        if (member.Role != HouseholdRole.Admin)
+        {
             throw new ForbiddenException(forbiddenMessage);
         }
 
         return member;
     }
 
-    private async Task<Room> GetRoomOrThrowAsync(Guid householdId, Guid roomId) {
+    private async Task<Room> GetRoomOrThrowAsync(Guid householdId, Guid roomId)
+    {
         return await _roomRepository.GetByIdAsync(householdId, roomId)
             ?? throw new NotFoundException("Pièce introuvable.");
     }
@@ -167,7 +178,8 @@ public class RoomService(
     private async Task<HouseholdMember> GetMemberOrThrowAsync(
         Guid householdId,
         Guid userId
-    ) {
+    )
+    {
         return await _householdRepository.GetMemberAsync(householdId, userId)
             ?? throw new NotFoundException("Foyer introuvable.");
     }
