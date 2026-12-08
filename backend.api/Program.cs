@@ -175,6 +175,7 @@ if (appConfig.UseHttpsRedirection)
 app.MapExampleRoutes();
 app.MapAuthRoutes();
 app.MapRoomRoutes();
+app.MapHouseholdRoutes();
 
 // Adding the SwaggerUI route
 if (app.Environment.IsDevelopment())

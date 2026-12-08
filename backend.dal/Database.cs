@@ -74,6 +74,26 @@ public class AppDbContext(
             user.Property(u => u.Role).HasMaxLength(32);
         });
 
+        modelBuilder.Entity<Household>(household => {
+            household.Property(h => h.Name).HasMaxLength(100).IsRequired();
+            household.Property(h => h.InvitationCode).HasMaxLength(16);
+            household.HasIndex(h => h.InvitationCode).IsUnique();
+        });
+
+        modelBuilder.Entity<HouseholdMember>(member => {
+            member.HasKey(m => new { m.HouseholdId, m.UserId });
+            member.Property(m => m.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
+            member.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(m => m.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            member.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(m => m.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserToken>(userToken => {
         modelBuilder.Entity<UserToken>(userToken =>
         {
             userToken.HasOne<User>()

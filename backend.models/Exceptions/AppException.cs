@@ -82,3 +82,13 @@ public class ConflictException : AppException
     {
     }
 }
+
+//
+//  BadRequestException
+//
+
+public class BadRequestException : AppException {
+    public BadRequestException(string message = "La requête est invalide.")
+        : base(message, 400, "Requête invalide") {
+    }
+}
