@@ -102,6 +102,27 @@ public static class DeviceRoutes
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        // PIE-03 / PIE-06: put a device in a room, move it or take it
+        // out (roomId null). Household admin only.
+        devices.MapPut("/{deviceId:guid}/room", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid deviceId,
+            MoveDeviceRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await deviceController.MoveDevice(
+                    claimsPrincipal,
+                    householdId,
+                    deviceId,
+                    request,
+                    cancellationToken))
+            .WithName("MoveHouseholdDevice")
+            .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         // APP-06: household admin only.
         devices.MapDelete("/{deviceId:guid}", async (
             DeviceController deviceController,
@@ -118,6 +139,29 @@ public static class DeviceRoutes
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        //
+        //  Devices of a room
+        //
+
+        // PIE-04: any member; unknown room -> 404.
+        mainRouter.MapGet("/households/{householdId:guid}/rooms/{roomId:guid}/devices", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid roomId,
+            CancellationToken cancellationToken) =>
+                await deviceController.GetRoomDevices(
+                    claimsPrincipal,
+                    householdId,
+                    roomId,
+                    cancellationToken))
+            .WithName("ListRoomDevices")
+            .WithTags("Devices")
+            .RequireAuthorization("User")
+            .Produces<IEnumerable<DeviceResponseDTO>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 }

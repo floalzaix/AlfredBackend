@@ -28,6 +28,12 @@ public interface IDeviceRepository
         Guid householdId,
         CancellationToken cancellationToken = default);
 
+    // PIE-04: devices placed in one room of the household.
+    Task<List<DeviceDetails>> GetDetailsByRoomAsync(
+        Guid householdId,
+        Guid roomId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Scoped to the household: another household's id gives null.</summary>
     Task<DeviceDetails?> GetDetailsAsync(
         Guid householdId,

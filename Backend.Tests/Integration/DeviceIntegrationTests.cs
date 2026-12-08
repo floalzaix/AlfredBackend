@@ -1,5 +1,6 @@
 /**
- * Integration tests for the device routes (APP-01 to APP-06).
+ * Integration tests for the device routes (APP-01 to APP-06,
+ * PIE-03/04/06).
  *
  * Runs against the seeded catalog and the simulated protocol.
  */
@@ -221,6 +222,105 @@ public class DeviceIntegrationTests
         Assert.Equal(JsonValueKind.Null, device.GetProperty("roomId").ValueKind);
     }
 
+    [Fact]
+    public async Task RoomDevices_MoveBetweenRoomsThenRemove_ShouldFollowTheDevice()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid salon = await this.CreateRoomAsync(admin, householdId, "Salon");
+        Guid cuisine = await this.CreateRoomAsync(admin, householdId, "Cuisine");
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe", salon);
+
+        // PIE-04: the room lists its device with its state.
+        using (JsonDocument salonDevices = await ReadJsonAsync(await this.SendAsync(
+            HttpMethod.Get, $"/api/households/{householdId}/rooms/{salon}/devices", admin)))
+        {
+            JsonElement device = Assert.Single(salonDevices.RootElement.EnumerateArray());
+            Assert.Equal("Online", device.GetProperty("status").GetString());
+            Assert.NotEqual(0, device.GetProperty("readings").GetArrayLength());
+        }
+
+        // PIE-06: move it to the kitchen (same id, one room at a time).
+        HttpResponseMessage move = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{deviceId}/room",
+            admin,
+            new { roomId = cuisine });
+        Assert.Equal(HttpStatusCode.OK, move.StatusCode);
+        using (JsonDocument moved = await ReadJsonAsync(move))
+        {
+            Assert.Equal(deviceId, moved.RootElement.GetProperty("id").GetGuid());
+            Assert.Equal("Cuisine", moved.RootElement.GetProperty("roomName").GetString());
+        }
+
+        Assert.Equal(0, await this.CountRoomDevicesAsync(admin, householdId, salon));
+        Assert.Equal(1, await this.CountRoomDevicesAsync(admin, householdId, cuisine));
+
+        // PIE-06: take it out of any room; it stays in the household.
+        HttpResponseMessage remove = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{deviceId}/room",
+            admin,
+            new { roomId = (Guid?)null });
+        Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
+        Assert.Equal(0, await this.CountRoomDevicesAsync(admin, householdId, cuisine));
+
+        using JsonDocument all = await ReadJsonAsync(await this.SendAsync(
+            HttpMethod.Get, $"/api/households/{householdId}/devices", admin));
+        Assert.Equal(1, all.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task MoveDevice_AsMember_ShouldReturn403()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid salon = await this.CreateRoomAsync(admin, householdId, "Salon");
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+        string member = await this.RegisterAsync();
+        await this.JoinHouseholdAsync(householdId, admin, member);
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{deviceId}/room",
+            member,
+            new { roomId = salon });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MoveDevice_FromAnotherHousehold_ShouldReturn404()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid salon = await this.CreateRoomAsync(admin, householdId, "Salon");
+        Guid otherHousehold = await this.CreateHouseholdAsync(admin);
+        Guid foreignDevice = await this.ConnectLampAsync(admin, otherHousehold, "Lampe");
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{foreignDevice}/room",
+            admin,
+            new { roomId = salon });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RoomDevices_WithUnknownRoom_ShouldReturn404()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/rooms/{Guid.NewGuid()}/devices",
+            admin);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     //
     //  Helpers
     //
@@ -245,6 +345,16 @@ public class DeviceIntegrationTests
         }
 
         return await this.client.SendAsync(request);
+    }
+
+    private async Task<int> CountRoomDevicesAsync(string token, Guid householdId, Guid roomId)
+    {
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Get, $"/api/households/{householdId}/rooms/{roomId}/devices", token);
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetArrayLength();
     }
 
     private async Task<string> RegisterAsync()

@@ -5,6 +5,9 @@
  * - APP-02: an admin connects a catalog device to the household.
  * - APP-03: members list the devices with their room and status.
  * - APP-05 / APP-06: an admin edits or removes a device.
+ * - PIE-03 / PIE-06: an admin puts a device in a room, moves it or
+ *   takes it out of its room.
+ * - PIE-04: members see the devices of one room.
  *
  * Same access rules as the rooms (HouseholdMember.Role):
  *   - not a member of the household -> 404
@@ -56,13 +59,66 @@ public class DeviceService(
         List<DeviceDetails> devices = await deviceRepository
             .GetDetailsByHouseholdAsync(householdId, cancellationToken);
 
-        var result = new List<DeviceWithState>(devices.Count);
-        foreach (DeviceDetails details in devices)
+        return await this.WithStatesAsync(devices, cancellationToken);
+    }
+
+    /**
+     * PIE-04: every device of the room with its state or last value.
+     * Unknown room (or another household's) -> 404.
+     */
+    public async Task<List<DeviceWithState>> GetRoomDevicesAsync(
+        Guid userId,
+        Guid householdId,
+        Guid roomId,
+        CancellationToken cancellationToken = default)
+    {
+        await this.GetMemberOrThrowAsync(householdId, userId, cancellationToken);
+        await this.GetRoomNameOrThrowAsync(householdId, roomId);
+
+        List<DeviceDetails> devices = await deviceRepository
+            .GetDetailsByRoomAsync(householdId, roomId, cancellationToken);
+
+        return await this.WithStatesAsync(devices, cancellationToken);
+    }
+
+    /**
+     * PIE-03 / PIE-06: put a device of the household in a room, move
+     * it, or take it out (roomId null).
+     *
+     * Only devices already connected to the household can be placed
+     * (another household's id -> 404). A device has a single RoomId,
+     * so it is in one room at a time. The device keeps its id and is
+     * not re-paired: its state and history follow it.
+     */
+    public async Task<DeviceWithState> MoveDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        Guid? roomId,
+        CancellationToken cancellationToken = default)
+    {
+        await this.GetAdminOrThrowAsync(
+            householdId,
+            userId,
+            "Seul un administrateur du foyer peut changer la pièce d'un appareil.",
+            cancellationToken);
+
+        DeviceDetails details = await this.GetDeviceOrThrowAsync(
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        string? roomName = await this.GetRoomNameOrThrowAsync(householdId, roomId);
+
+        if (details.Device.RoomId != roomId)
         {
-            result.Add(await this.WithStateAsync(details, cancellationToken));
+            details.Device.RoomId = roomId;
+            await deviceRepository.UpdateAsync(details.Device, cancellationToken);
         }
 
-        return result;
+        details.RoomName = roomName;
+
+        return await this.WithStateAsync(details, cancellationToken);
     }
 
     public async Task<DeviceWithState> ConnectDeviceAsync(
@@ -180,6 +236,19 @@ public class DeviceService(
     //
     //  Helpers
     //
+
+    private async Task<List<DeviceWithState>> WithStatesAsync(
+        List<DeviceDetails> devices,
+        CancellationToken cancellationToken)
+    {
+        var result = new List<DeviceWithState>(devices.Count);
+        foreach (DeviceDetails details in devices)
+        {
+            result.Add(await this.WithStateAsync(details, cancellationToken));
+        }
+
+        return result;
+    }
 
     private async Task<DeviceWithState> WithStateAsync(
         DeviceDetails details,

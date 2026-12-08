@@ -1,5 +1,5 @@
 /**
- * Unit tests for DeviceService (APP-02 to APP-06).
+ * Unit tests for DeviceService (APP-02 to APP-06, PIE-03/04/06).
  *
  * Repositories and the protocol layer are mocked: these tests
  * check access rules, validation and the protocol calls.
@@ -238,6 +238,112 @@ public class DeviceServiceTests
     }
 
     //
+    //  Methods — PIE-03 / PIE-04 / PIE-06
+    //
+
+    [Fact]
+    public async Task MoveDevice_WhenCallerIsMember_ShouldThrowForbidden()
+    {
+        this.SetupRole(HouseholdRole.Member);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            this.deviceService.MoveDeviceAsync(this.userId, this.householdId, Guid.NewGuid(), null));
+
+        this.VerifyNeverUpdated();
+    }
+
+    [Fact]
+    public async Task MoveDevice_WhenDeviceNotConnectedToHousehold_ShouldThrowNotFound()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.deviceService.MoveDeviceAsync(this.userId, this.householdId, Guid.NewGuid(), null));
+
+        this.VerifyNeverUpdated();
+    }
+
+    [Fact]
+    public async Task MoveDevice_WhenRoomFromAnotherHousehold_ShouldThrowNotFound()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        DeviceDetails details = this.SetupDevice("Lampe");
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.deviceService.MoveDeviceAsync(
+                this.userId, this.householdId, details.Device.Id, Guid.NewGuid()));
+
+        this.VerifyNeverUpdated();
+    }
+
+    [Fact]
+    public async Task MoveDevice_ToAnotherRoom_ShouldKeepIdAndNotRepair()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        DeviceDetails details = this.SetupDevice("Lampe");
+        Guid deviceId = details.Device.Id;
+        details.Device.RoomId = Guid.NewGuid();
+        Room kitchen = this.SetupRoom("Cuisine");
+
+        DeviceWithState result = await this.deviceService.MoveDeviceAsync(
+            this.userId, this.householdId, deviceId, kitchen.Id);
+
+        Assert.Equal(deviceId, result.Details.Device.Id);
+        Assert.Equal(kitchen.Id, result.Details.Device.RoomId);
+        Assert.Equal("Cuisine", result.Details.RoomName);
+        this.deviceRepository.Verify(
+            r => r.UpdateAsync(details.Device, It.IsAny<CancellationToken>()),
+            Times.Once);
+        this.protocol.Verify(
+            p => p.ConnectAsync(It.IsAny<Device>(), It.IsAny<CompatibleDevice>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task MoveDevice_WithNullRoom_ShouldTakeDeviceOutOfItsRoom()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        DeviceDetails details = this.SetupDevice("Lampe");
+        details.Device.RoomId = Guid.NewGuid();
+        details.RoomName = "Salon";
+
+        DeviceWithState result = await this.deviceService.MoveDeviceAsync(
+            this.userId, this.householdId, details.Device.Id, null);
+
+        Assert.Null(result.Details.Device.RoomId);
+        Assert.Null(result.Details.RoomName);
+        this.deviceRepository.Verify(
+            r => r.UpdateAsync(details.Device, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetRoomDevices_WhenRoomUnknown_ShouldThrowNotFound()
+    {
+        this.SetupRole(HouseholdRole.Member);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.deviceService.GetRoomDevicesAsync(this.userId, this.householdId, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task GetRoomDevices_AsMember_ShouldReturnRoomDevicesWithState()
+    {
+        this.SetupRole(HouseholdRole.Member);
+        Room room = this.SetupRoom("Salon");
+        DeviceDetails details = this.Details("Lampe");
+        this.deviceRepository
+            .Setup(r => r.GetDetailsByRoomAsync(this.householdId, room.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([details]);
+
+        List<DeviceWithState> devices = await this.deviceService.GetRoomDevicesAsync(
+            this.userId, this.householdId, room.Id);
+
+        DeviceWithState device = Assert.Single(devices);
+        Assert.Same(OnlineState, device.State);
+    }
+
+    //
     //  Helpers
     //
 
@@ -286,6 +392,22 @@ public class DeviceServiceTests
             .Setup(r => r.GetDetailsAsync(this.householdId, details.Device.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(details);
         return details;
+    }
+
+    private Room SetupRoom(string name)
+    {
+        var room = new Room { Id = Guid.NewGuid(), HouseholdId = this.householdId, Name = name };
+        this.roomRepository
+            .Setup(r => r.GetByIdAsync(this.householdId, room.Id))
+            .ReturnsAsync(room);
+        return room;
+    }
+
+    private void VerifyNeverUpdated()
+    {
+        this.deviceRepository.Verify(
+            r => r.UpdateAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     private void VerifyNothingSaved()
