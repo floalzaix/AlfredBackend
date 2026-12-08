@@ -175,6 +175,7 @@ app.MapAuthRoutes();
 app.MapRoomRoutes();
 app.MapHouseholdRoutes();
 app.MapDeviceRoutes();
+app.MapRoutineRoutes();
 
 // Adding the SwaggerUI route
 if (app.Environment.IsDevelopment())

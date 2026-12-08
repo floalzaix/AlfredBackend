@@ -77,6 +77,13 @@ public static class DependencyInjection
         services.AddScoped<IRoomService, RoomService>();
         services.AddScoped<IHouseholdService, HouseholdService>();
         services.AddScoped<IDeviceService, DeviceService>();
+        services.AddScoped<IRoutineService, RoutineService>();
+
+        // ROU-04 / ROU-07: schedule time zone and scheduler rhythm.
+        services.AddOptions<RoutineConfig>()
+            .BindConfiguration("RoutineConfig")
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         // APP-04: protocol drivers, tried in this order. Real drivers
         // come first; the simulated one answers for everything else.
