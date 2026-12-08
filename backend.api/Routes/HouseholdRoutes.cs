@@ -25,6 +25,20 @@ public static class HouseholdRoutes
             .RequireAuthorization("User")
             .WithTags("Households");
 
+        // "me" always refers to the authenticated user, never a supplied user id.
+        households.MapDelete("/{id:guid}/members/me", async (
+            Guid id,
+            HouseholdController controller,
+            ClaimsPrincipal user,
+            CancellationToken cancellationToken) =>
+                await controller.Leave(id, user, cancellationToken))
+            .WithName("LeaveHousehold")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         households.MapGet("/", async (
             HouseholdController controller,
             ClaimsPrincipal user,

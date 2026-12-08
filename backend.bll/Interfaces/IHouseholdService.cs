@@ -4,6 +4,9 @@ namespace Backend.BLL.Interfaces;
 
 public interface IHouseholdService
 {
+    Task LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

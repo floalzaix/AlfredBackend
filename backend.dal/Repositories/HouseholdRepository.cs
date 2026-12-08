@@ -15,6 +15,8 @@ using Microsoft.EntityFrameworkCore;
 
 using Npgsql;
 
+using System.Data;
+
 namespace Backend.DAL.Repositories;
 
 //
@@ -28,6 +30,46 @@ public class HouseholdRepository(
     //
     //  Methods
     //
+
+    /**
+     * The membership check and deletion share a serializable transaction so
+     * two administrators cannot both leave using the same membership snapshot.
+     */
+    public async Task<HouseholdLeaveResult> LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+            var membership = await db.HouseholdMembers
+                .SingleOrDefaultAsync(m => m.HouseholdId == householdId && m.UserId == userId,
+                    cancellationToken);
+
+            if (membership is null)
+                return HouseholdLeaveResult.NotMember;
+
+            // This guard must be evaluated inside the same transaction as the write.
+            if (membership.Role == HouseholdRole.Admin && !await db.HouseholdMembers
+                .AnyAsync(m => m.HouseholdId == householdId && m.UserId != userId &&
+                    m.Role == HouseholdRole.Admin, cancellationToken))
+                return HouseholdLeaveResult.LastAdmin;
+
+            db.HouseholdMembers.Remove(membership);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return HouseholdLeaveResult.Left;
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+        {
+            return HouseholdLeaveResult.ConcurrentChange;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.SerializationFailure)
+        {
+            return HouseholdLeaveResult.ConcurrentChange;
+        }
+    }
 
     public async Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
         Guid userId,

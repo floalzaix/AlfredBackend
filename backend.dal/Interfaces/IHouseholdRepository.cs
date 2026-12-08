@@ -19,6 +19,9 @@ namespace Backend.DAL.Interfaces;
 
 public interface IHouseholdRepository
 {
+    Task<HouseholdLeaveResult> LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
