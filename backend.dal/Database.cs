@@ -47,6 +47,8 @@ public class AppDbContext(
     public DbSet<Household> Households => Set<Household>();
     public DbSet<HouseholdMember> HouseholdMembers => Set<HouseholdMember>();
     public DbSet<Room> Rooms => Set<Room>();
+    public DbSet<CompatibleDevice> CompatibleDevices => Set<CompatibleDevice>();
+    public DbSet<Device> Devices => Set<Device>();
 
     // YOURS
 
@@ -119,10 +121,61 @@ public class AppDbContext(
             room.HasIndex(r => new { r.HouseholdId, r.Name }).IsUnique();
         });
 
-        // TODO (APP stories): when the Device model is added, make
-        // Device.RoomId a nullable FK to Room with
-        // .OnDelete(DeleteBehavior.SetNull). PIE-05 requires that
-        // deleting a room keeps its devices in the household,
-        // without a room.
+        modelBuilder.Entity<CompatibleDevice>(model =>
+        {
+            model.Property(m => m.Name).HasMaxLength(100).IsRequired();
+            model.Property(m => m.Manufacturer).HasMaxLength(100).IsRequired();
+            model.Property(m => m.Type)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsRequired();
+            model.Property(m => m.Protocol)
+                .HasConversion<string>()
+                .HasMaxLength(16)
+                .IsRequired();
+
+            // APP-01: starting catalog, managed later by SUP-01.
+            model.HasData(CompatibleDeviceCatalog);
+        });
+
+        modelBuilder.Entity<Device>(device =>
+        {
+            device.Property(d => d.Name).HasMaxLength(100).IsRequired();
+            device.Property(d => d.Description).HasMaxLength(500);
+            device.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(d => d.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // PIE-05: deleting a room keeps its devices in the
+            // household, without a room.
+            device.HasOne<Room>()
+                .WithMany()
+                .HasForeignKey(d => d.RoomId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // A catalog entry used by a device cannot be removed
+            // (SUP-01 deactivates it instead).
+            device.HasOne<CompatibleDevice>()
+                .WithMany()
+                .HasForeignKey(d => d.CompatibleDeviceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // One device name per household.
+            device.HasIndex(d => new { d.HouseholdId, d.Name }).IsUnique();
+        });
     }
+
+    //
+    //  Seed data
+    //
+
+    // Fixed ids so the migration stays stable.
+    private static readonly CompatibleDevice[] CompatibleDeviceCatalog =
+    [
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000001"), Name = "Ampoule connectée blanche", Manufacturer = "Lumina", Type = DeviceType.Light, Protocol = DeviceProtocol.Zigbee, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000002"), Name = "Ampoule couleur RGB", Manufacturer = "Lumina", Type = DeviceType.Light, Protocol = DeviceProtocol.Wifi, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000003"), Name = "Volet roulant motorisé", Manufacturer = "Volta", Type = DeviceType.Shutter, Protocol = DeviceProtocol.ZWave, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000004"), Name = "Capteur température et humidité", Manufacturer = "Sensia", Type = DeviceType.Sensor, Protocol = DeviceProtocol.Zigbee, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000005"), Name = "Sonde extérieure température et humidité", Manufacturer = "Sensia", Type = DeviceType.Sensor, Protocol = DeviceProtocol.Matter, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000006"), Name = "Prise connectée avec mesure", Manufacturer = "Plugo", Type = DeviceType.Plug, Protocol = DeviceProtocol.Mqtt, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000007"), Name = "Thermostat intelligent", Manufacturer = "Calora", Type = DeviceType.Thermostat, Protocol = DeviceProtocol.Matter, IsActive = true },
+    ];
 }

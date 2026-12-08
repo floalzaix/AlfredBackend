@@ -1,0 +1,319 @@
+/**
+ * Integration tests for the device routes (APP-01 to APP-06).
+ *
+ * Runs against the seeded catalog and the simulated protocol.
+ */
+
+//
+//  Imports
+//
+
+namespace Backend.Tests.Integration;
+
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+//
+//  Class
+//
+
+[Collection("Integration")]
+public class DeviceIntegrationTests
+{
+    //
+    //  Properties
+    //
+
+    // Seeded "Ampoule connectée blanche" (Database.cs).
+    private const string LampId = "8f1f5c2e-0001-4a6b-9c1d-000000000001";
+
+    // Seeded "Capteur température et humidité".
+    private const string SensorId = "8f1f5c2e-0001-4a6b-9c1d-000000000004";
+
+    private readonly HttpClient client;
+
+    //
+    //  Constructor
+    //
+
+    public DeviceIntegrationTests(AlfredWebApplicationFactory factory)
+    {
+        this.client = factory.CreateClient();
+    }
+
+    //
+    //  Methods
+    //
+
+    [Fact]
+    public async Task Catalog_ShouldListTypeAndProtocol()
+    {
+        string token = await this.RegisterAsync();
+
+        HttpResponseMessage response = await this.SendAsync(HttpMethod.Get, "/api/devices/catalog", token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using JsonDocument doc = await ReadJsonAsync(response);
+        JsonElement lamp = doc.RootElement.EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == LampId);
+        Assert.Equal("Light", lamp.GetProperty("type").GetString());
+        Assert.Equal("Zigbee", lamp.GetProperty("protocol").GetString());
+    }
+
+    [Fact]
+    public async Task ConnectDevice_AsAdmin_ShouldListItWithRoomAndOnlineStatus()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid roomId = await this.CreateRoomAsync(admin, householdId, "Salon");
+
+        HttpResponseMessage created = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices",
+            admin,
+            new { compatibleDeviceId = SensorId, name = "Capteur salon", roomId });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        // A member sees it too (APP-03).
+        string member = await this.RegisterAsync();
+        await this.JoinHouseholdAsync(householdId, admin, member);
+
+        HttpResponseMessage list = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/devices",
+            member);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+
+        using JsonDocument doc = await ReadJsonAsync(list);
+        JsonElement device = Assert.Single(doc.RootElement.EnumerateArray());
+        Assert.Equal("Capteur salon", device.GetProperty("name").GetString());
+        Assert.Equal("Salon", device.GetProperty("roomName").GetString());
+        Assert.Equal("Sensor", device.GetProperty("model").GetProperty("type").GetString());
+        Assert.Equal("Online", device.GetProperty("status").GetString());
+        Assert.Contains(
+            device.GetProperty("readings").EnumerateArray(),
+            reading => reading.GetProperty("key").GetString() == "temperature");
+
+        // PIE-02: the room now counts one device.
+        HttpResponseMessage rooms = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/rooms",
+            member);
+        using JsonDocument roomsDoc = await ReadJsonAsync(rooms);
+        Assert.Equal(1, roomsDoc.RootElement[0].GetProperty("deviceCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task DeviceRoutes_AsMember_ShouldReturn403()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+        string member = await this.RegisterAsync();
+        await this.JoinHouseholdAsync(householdId, admin, member);
+
+        HttpResponseMessage connect = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices",
+            member,
+            new { compatibleDeviceId = LampId, name = "Autre lampe" });
+        HttpResponseMessage update = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{deviceId}",
+            member,
+            new { name = "Renommée" });
+        HttpResponseMessage delete = await this.SendAsync(
+            HttpMethod.Delete,
+            $"/api/households/{householdId}/devices/{deviceId}",
+            member);
+
+        Assert.Equal(HttpStatusCode.Forbidden, connect.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListDevices_AsNonMember_ShouldReturn404()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        string outsider = await this.RegisterAsync();
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/devices",
+            outsider);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConnectDevice_WithDuplicateName_ShouldReturn409()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        await this.ConnectLampAsync(admin, householdId, "Lampe");
+
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices",
+            admin,
+            new { compatibleDeviceId = LampId, name = "LAMPE" });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateThenDeleteDevice_AsAdmin_ShouldApply()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid deviceId = await this.ConnectLampAsync(admin, householdId, "Lampe");
+
+        HttpResponseMessage update = await this.SendAsync(
+            HttpMethod.Put,
+            $"/api/households/{householdId}/devices/{deviceId}",
+            admin,
+            new { name = "Lampe bureau", description = "Sur le bureau" });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+        using (JsonDocument doc = await ReadJsonAsync(update))
+        {
+            Assert.Equal("Lampe bureau", doc.RootElement.GetProperty("name").GetString());
+            Assert.Equal("Sur le bureau", doc.RootElement.GetProperty("description").GetString());
+        }
+
+        HttpResponseMessage delete = await this.SendAsync(
+            HttpMethod.Delete,
+            $"/api/households/{householdId}/devices/{deviceId}",
+            admin);
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+
+        HttpResponseMessage list = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/devices",
+            admin);
+        using JsonDocument listDoc = await ReadJsonAsync(list);
+        Assert.Equal(0, listDoc.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task DeleteRoom_ShouldKeepDeviceWithoutRoom()
+    {
+        string admin = await this.RegisterAsync();
+        Guid householdId = await this.CreateHouseholdAsync(admin);
+        Guid roomId = await this.CreateRoomAsync(admin, householdId, "Cuisine");
+        await this.ConnectLampAsync(admin, householdId, "Lampe", roomId);
+
+        HttpResponseMessage deleteRoom = await this.SendAsync(
+            HttpMethod.Delete,
+            $"/api/households/{householdId}/rooms/{roomId}",
+            admin);
+        Assert.Equal(HttpStatusCode.NoContent, deleteRoom.StatusCode);
+
+        HttpResponseMessage list = await this.SendAsync(
+            HttpMethod.Get,
+            $"/api/households/{householdId}/devices",
+            admin);
+        using JsonDocument doc = await ReadJsonAsync(list);
+        JsonElement device = Assert.Single(doc.RootElement.EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, device.GetProperty("roomId").ValueKind);
+    }
+
+    //
+    //  Helpers
+    //
+
+    private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response)
+    {
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string url,
+        string token,
+        object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return await this.client.SendAsync(request);
+    }
+
+    private async Task<string> RegisterAsync()
+    {
+        HttpResponseMessage response = await this.client.PostAsJsonAsync(
+            "/api/auth/register",
+            new
+            {
+                username = $"user{Guid.NewGuid():N}"[..20],
+                email = $"device-{Guid.NewGuid():N}@example.com",
+                password = "Password1!"
+            });
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetProperty("access_token").GetString()!;
+    }
+
+    private async Task<Guid> CreateHouseholdAsync(string token)
+    {
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post, "/api/households", token, new { name = "Maison" });
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task<Guid> CreateRoomAsync(string token, Guid householdId, string name)
+    {
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post, $"/api/households/{householdId}/rooms", token, new { name });
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task<Guid> ConnectLampAsync(
+        string token,
+        Guid householdId,
+        string name,
+        Guid? roomId = null)
+    {
+        HttpResponseMessage response = await this.SendAsync(
+            HttpMethod.Post,
+            $"/api/households/{householdId}/devices",
+            token,
+            new { compatibleDeviceId = LampId, name, roomId });
+        response.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(response);
+        return doc.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task JoinHouseholdAsync(Guid householdId, string adminToken, string memberToken)
+    {
+        HttpResponseMessage codeResponse = await this.SendAsync(
+            HttpMethod.Post, $"/api/households/{householdId}/invitation-code", adminToken);
+        codeResponse.EnsureSuccessStatusCode();
+
+        using JsonDocument doc = await ReadJsonAsync(codeResponse);
+        string code = doc.RootElement.GetProperty("invitationCode").GetString()!;
+
+        HttpResponseMessage join = await this.SendAsync(
+            HttpMethod.Post,
+            "/api/households/memberships",
+            memberToken,
+            new { invitationCode = code });
+        join.EnsureSuccessStatusCode();
+    }
+}

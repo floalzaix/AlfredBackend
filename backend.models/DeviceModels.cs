@@ -1,0 +1,110 @@
+/**
+ * Device models (APP stories).
+ *
+ * - CompatibleDevice: an entry of the catalog of devices that can
+ *   be connected (APP-01). Managed by the superadmin later (SUP-01).
+ * - Device: a device connected to a household (APP-02), optionally
+ *   placed in one of its rooms.
+ * - DeviceState / DeviceReading: what the protocol layer reports
+ *   (APP-04). Real and simulated devices answer with the same shape.
+ */
+
+//
+//  Imports
+//
+
+namespace Backend.Models;
+
+//
+//  Enums
+//
+
+public enum DeviceType
+{
+    Light,
+    Shutter,
+    Sensor,
+    Plug,
+    Thermostat
+}
+
+public enum DeviceProtocol
+{
+    Zigbee,
+    ZWave,
+    Wifi,
+    Mqtt,
+    Matter
+}
+
+public enum DeviceStatus
+{
+    Online,
+    Offline
+}
+
+//
+//  Entities
+//
+
+public class CompatibleDevice
+{
+    public Guid Id { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Manufacturer { get; set; } = string.Empty;
+
+    public DeviceType Type { get; set; }
+
+    public DeviceProtocol Protocol { get; set; }
+
+    // Inactive entries stay for already connected devices but are
+    // no longer offered (SUP-01 "désactiver une entrée").
+    public bool IsActive { get; set; } = true;
+}
+
+public class Device
+{
+    public Guid Id { get; set; }
+
+    public Guid HouseholdId { get; set; }
+
+    public Guid? RoomId { get; set; }
+
+    public Guid CompatibleDeviceId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+}
+
+//
+//  Read models
+//
+
+/**
+ * A connected device with its catalog entry and room name (APP-03).
+ */
+public class DeviceDetails
+{
+    public Device Device { get; set; } = new();
+
+    public CompatibleDevice Model { get; set; } = new();
+
+    public string? RoomName { get; set; }
+}
+
+/**
+ * A device with the live state reported by its protocol.
+ */
+public record DeviceWithState(DeviceDetails Details, DeviceState State);
+
+public record DeviceReading(string Key, string Value, string? Unit = null);
+
+public record DeviceState(
+    DeviceStatus Status,
+    IReadOnlyList<DeviceReading> Readings
+);
