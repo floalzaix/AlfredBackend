@@ -45,6 +45,63 @@ public class DeviceService(
     //  Methods
     //
 
+    //
+    //  Methods — platform catalog (SUP-01)
+    //
+
+    public Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken)
+    {
+        return deviceRepository.GetManagedCatalogAsync(cancellationToken);
+    }
+
+    public async Task<CompatibleDevice> CreateCatalogEntryAsync(
+        string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        CancellationToken cancellationToken)
+    {
+        var entry = new CompatibleDevice
+        {
+            Id = Guid.NewGuid(),
+            Name = name.Trim(),
+            Manufacturer = manufacturer.Trim(),
+            Type = type,
+            Protocol = protocol,
+            IsActive = true
+        };
+        await deviceRepository.AddCatalogEntryAsync(entry, cancellationToken);
+        return entry;
+    }
+
+    public async Task<CompatibleDevice> UpdateCatalogEntryAsync(
+        Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        CancellationToken cancellationToken)
+    {
+        CompatibleDevice entry = await this.GetCatalogEntryOrThrowAsync(entryId, cancellationToken);
+        entry.Name = name.Trim();
+        entry.Manufacturer = manufacturer.Trim();
+        entry.Type = type;
+        entry.Protocol = protocol;
+        // Editing metadata must not silently reactivate an inactive entry.
+        await deviceRepository.UpdateCatalogEntryAsync(entry, cancellationToken);
+        return entry;
+    }
+
+    public async Task<CompatibleDevice> SetCatalogEntryStatusAsync(
+        Guid entryId, bool isActive, CancellationToken cancellationToken)
+    {
+        CompatibleDevice entry = await this.GetCatalogEntryOrThrowAsync(entryId, cancellationToken);
+        entry.IsActive = isActive;
+        // Keep the entry and its FK references: existing devices remain usable.
+        await deviceRepository.UpdateCatalogEntryAsync(entry, cancellationToken);
+        return entry;
+    }
+
+    private async Task<CompatibleDevice> GetCatalogEntryOrThrowAsync(
+        Guid entryId, CancellationToken cancellationToken)
+    {
+        return await deviceRepository.GetCatalogEntryAsync(entryId, cancellationToken)
+            ?? throw new NotFoundException("Appareil introuvable dans le catalogue.");
+    }
+
     public Task<List<CompatibleDevice>> GetCatalogAsync(
         CancellationToken cancellationToken = default)
     {

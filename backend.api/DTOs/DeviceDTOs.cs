@@ -9,6 +9,9 @@
 //
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+
+using Backend.Models;
 
 namespace Backend.API.DTOs;
 
@@ -119,3 +122,42 @@ public sealed record DeviceResponseDTO(
     CompatibleDeviceResponseDTO Model,
     string Status,
     IReadOnlyList<DeviceReadingResponseDTO> Readings);
+
+/**
+ * SUP-01: catalog metadata, independent of household device instances.
+ * New entries are active; status changes use the separate PATCH request.
+ */
+public sealed class SaveCatalogEntryRequestDTO
+{
+    [Required(ErrorMessage = "Le nom de l'appareil est requis.")]
+    [MaxLength(100, ErrorMessage = "Le nom ne doit pas dépasser 100 caractères.")]
+    public string Name { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Le fabricant est requis.")]
+    [MaxLength(100, ErrorMessage = "Le fabricant ne doit pas dépasser 100 caractères.")]
+    public string Manufacturer { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Le type est requis.")]
+    [EnumDataType(typeof(DeviceType), ErrorMessage = "Le type d'appareil est invalide.")]
+    [JsonConverter(typeof(JsonStringEnumConverter<DeviceType>))]
+    public DeviceType? Type { get; set; }
+
+    [Required(ErrorMessage = "Le protocole est requis.")]
+    [EnumDataType(typeof(DeviceProtocol), ErrorMessage = "Le protocole est invalide.")]
+    [JsonConverter(typeof(JsonStringEnumConverter<DeviceProtocol>))]
+    public DeviceProtocol? Protocol { get; set; }
+}
+
+public sealed class SetCatalogEntryStatusRequestDTO
+{
+    [Required(ErrorMessage = "Le statut actif est requis.")]
+    public bool? IsActive { get; set; }
+}
+
+public sealed record ManagedCatalogEntryResponseDTO(
+    Guid Id,
+    string Name,
+    string Manufacturer,
+    string Type,
+    string Protocol,
+    bool IsActive);

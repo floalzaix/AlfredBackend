@@ -34,6 +34,25 @@ public class GlobalExceptionHandler(
         CancellationToken cancellationToken
     )
     {
+        // Minimal API body binding throws in Development. Invalid JSON and
+        // enum values remain client errors, with no parser internals exposed.
+        if (exception is BadHttpRequestException badRequest)
+        {
+            _logger.LogWarning(exception, "Invalid HTTP request");
+            httpContext.Response.StatusCode = badRequest.StatusCode;
+            await httpContext.Response.WriteAsJsonAsync(
+                new ProblemDetails
+                {
+                    Status = badRequest.StatusCode,
+                    Title = "Requête invalide.",
+                    Detail = "Le contenu de la requête est invalide.",
+                    Instance = httpContext.Request.Path
+                },
+                cancellationToken
+            );
+            return true;
+        }
+
         if (exception is AppException appException)
         {
             _logger.LogWarning(
