@@ -15,8 +15,8 @@
  *   - not a member of the household -> 404
  *   - member but not admin          -> 403
  *
- * Status and values come from the protocol layer (APP-04), never
- * from the database, so simulated and real devices look the same.
+ * Status and values come from the protocol layer (APP-04). Sensor
+ * measurements are also retained for latest values and history (CAP-01/02).
  */
 
 //
@@ -38,9 +38,43 @@ public class DeviceService(
     IDeviceRepository deviceRepository,
     IHouseholdRepository householdRepository,
     IRoomRepository roomRepository,
-    IEnumerable<IDeviceProtocol> protocols
+    IEnumerable<IDeviceProtocol> protocols,
+    TimeProvider? timeProvider = null
 ) : IDeviceService
 {
+    public async Task<SensorHistory> GetSensorHistoryAsync(Guid userId, Guid householdId, Guid deviceId,
+        string period, CancellationToken cancellationToken = default)
+    {
+        await this.GetMemberOrThrowAsync(householdId, userId, cancellationToken);
+        var details = await this.GetDeviceOrThrowAsync(householdId, deviceId, cancellationToken);
+        if (details.Model.Type != DeviceType.Sensor)
+            throw new BadRequestException("L'historique est disponible uniquement pour les capteurs.");
+
+        var duration = period switch
+        {
+            "24h" => TimeSpan.FromHours(24),
+            "7d" => TimeSpan.FromDays(7),
+            _ => throw new BadRequestException("Choisissez une période de 24 h ou de 7 jours.")
+        };
+        var to = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var from = to - duration;
+        var readings = await deviceRepository.GetSensorReadingsAsync(details.Device.Id, from, to, cancellationToken);
+        // Bound each series to 288/336 buckets; keep the latest actual measurement
+        // per bucket rather than inventing measurements for missing intervals.
+        var bucket = period == "24h" ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(30);
+        var points = readings.GroupBy(r => (r.Key, Bucket: (r.MeasuredAt!.Value - from).Ticks / bucket.Ticks))
+            .Select(group => group.MaxBy(r => r.MeasuredAt)!)
+            .OrderBy(r => r.MeasuredAt).ToArray();
+        return new SensorHistory(period, from, to, points);
+    }
+
+    /** Captures history even when nobody has the dashboard open. */
+    public async Task CollectSensorReadingsAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var device in await deviceRepository.GetSensorDetailsAsync(cancellationToken))
+            await this.WithStateAsync(device, cancellationToken);
+    }
+
     //
     //  Methods
     //
@@ -230,6 +264,9 @@ public class DeviceService(
 
         await deviceRepository.AddAsync(device, cancellationToken);
 
+        if (model.Type == DeviceType.Sensor)
+            await deviceRepository.SaveSensorReadingsAsync(device.Id, state.Readings, cancellationToken);
+
         return new DeviceWithState(
             new DeviceDetails { Device = device, Model = model, RoomName = roomName },
             state);
@@ -388,6 +425,15 @@ public class DeviceService(
     {
         DeviceState state = await this.ProtocolFor(details.Model)
             .GetStateAsync(details.Device, details.Model, cancellationToken);
+
+        if (details.Model.Type == DeviceType.Sensor)
+        {
+            await deviceRepository.SaveSensorReadingsAsync(details.Device.Id, state.Readings, cancellationToken);
+            var latest = await deviceRepository.GetLatestSensorReadingsAsync(details.Device.Id, cancellationToken);
+            // Offline sensors keep the original measurement time, never the refresh time.
+            if (latest.Count > 0)
+                state = state with { Readings = latest.DistinctBy(r => r.Key).ToArray() };
+        }
 
         return new DeviceWithState(details, state);
     }

@@ -83,7 +83,22 @@ public class MqttDeviceProtocolTests
                 new DeviceReading("consumption", "42.5", "W"),
                 new DeviceReading("mode", "eco")
             ],
-            state.Readings);
+            state.Readings.Select(reading => reading with { MeasuredAt = null }));
+        Assert.All(state.Readings, reading => Assert.NotNull(reading.MeasuredAt));
+    }
+
+    [Fact]
+    public async Task HandleMessage_ShouldPreserveMeasurementTimeWhileOffline()
+    {
+        this.protocol.HandleMessage($"alfred/devices/{this.device.Id}/state",
+            """{"temperature":21.5,"measuredAt":"2026-12-01T10:15:00Z"}""");
+        this.protocol.HandleMessage($"alfred/devices/{this.device.Id}/availability", "offline");
+        var state = await this.protocol.GetStateAsync(this.device, this.plug);
+        var reading = Assert.Single(state.Readings);
+        Assert.Equal("temperature", reading.Key);
+        Assert.Equal("°C", reading.Unit);
+        Assert.Equal(new DateTime(2026, 12, 1, 10, 15, 0, DateTimeKind.Utc), reading.MeasuredAt);
+        Assert.Equal(DeviceStatus.Offline, state.Status);
     }
 
     [Fact]

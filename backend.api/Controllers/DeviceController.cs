@@ -26,6 +26,15 @@ public class DeviceController(
     IDeviceService deviceService
 )
 {
+    public async Task<IResult> GetSensorHistory(ClaimsPrincipal user, Guid householdId, Guid deviceId,
+        SensorHistoryRequestDTO request, CancellationToken cancellationToken)
+    {
+        var history = await deviceService.GetSensorHistoryAsync(
+            GetUserId(user), householdId, deviceId, request.Period ?? "24h", cancellationToken);
+        return Results.Ok(new SensorHistoryResponseDTO(history.Period, history.From, history.To,
+            history.Readings.Select(r => new DeviceReadingResponseDTO(r.Key, r.Value, r.Unit, r.MeasuredAt)).ToArray()));
+    }
+
     //
     //  Methods
     //
@@ -240,7 +249,7 @@ public class DeviceController(
             ToResponse(device.Details.Model),
             device.State.Status.ToString(),
             device.State.Readings
-                .Select(r => new DeviceReadingResponseDTO(r.Key, r.Value, r.Unit))
+                .Select(r => new DeviceReadingResponseDTO(r.Key, r.Value, r.Unit, r.MeasuredAt))
                 .ToList());
     }
 

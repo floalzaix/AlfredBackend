@@ -106,7 +106,20 @@ public class DeviceDetails
  */
 public record DeviceWithState(DeviceDetails Details, DeviceState State);
 
-public record DeviceReading(string Key, string Value, string? Unit = null);
+public record DeviceReading(string Key, string Value, string? Unit = null, DateTime? MeasuredAt = null);
+
+/** Persisted sensor measurement; moving a device between rooms preserves its history. */
+public class SensorReading
+{
+    public Guid Id { get; set; }
+    public Guid DeviceId { get; set; }
+    public string Key { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public string? Unit { get; set; }
+    public DateTime MeasuredAt { get; set; }
+}
+
+public record SensorHistory(string Period, DateTime From, DateTime To, IReadOnlyList<DeviceReading> Readings);
 
 public record DeviceState(
     DeviceStatus Status,

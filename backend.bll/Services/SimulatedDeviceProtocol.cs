@@ -66,7 +66,8 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
 
         return Task.FromResult(new DeviceState(
             DeviceStatus.Online,
-            this.Readings(device.Id, model, state)));
+            this.Readings(device.Id, model, state)
+                .Select(reading => reading with { MeasuredAt = timeProvider.GetUtcNow().UtcDateTime }).ToArray()));
     }
 
     public Task<DeviceState> SendCommandAsync(

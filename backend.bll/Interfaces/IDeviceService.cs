@@ -16,6 +16,10 @@ namespace Backend.BLL.Interfaces;
 
 public interface IDeviceService
 {
+    Task<SensorHistory> GetSensorHistoryAsync(Guid userId, Guid householdId, Guid deviceId,
+        string period, CancellationToken cancellationToken = default);
+    Task CollectSensorReadingsAsync(CancellationToken cancellationToken = default);
+
     // SUP-01: called only by routes protected with the platform Admin policy.
     Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
     Task<CompatibleDevice> CreateCatalogEntryAsync(

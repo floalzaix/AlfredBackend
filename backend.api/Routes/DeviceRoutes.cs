@@ -92,6 +92,17 @@ public static class DeviceRoutes
             .WithTags("Devices")
             .RequireAuthorization("User");
 
+        devices.MapGet("/{deviceId:guid}/readings", async (
+            DeviceController controller, ClaimsPrincipal user, Guid householdId, Guid deviceId,
+            [AsParameters] SensorHistoryRequestDTO request, CancellationToken cancellationToken) =>
+                await controller.GetSensorHistory(user, householdId, deviceId, request, cancellationToken))
+            .WithName("GetSensorHistory")
+            .Produces<SensorHistoryResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         // APP-03: any member.
         devices.MapGet("/", async (
             DeviceController deviceController,
