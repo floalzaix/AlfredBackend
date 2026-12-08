@@ -69,7 +69,7 @@ public static class DependencyInjection {
         //
 
         services.AddScoped<IAuthRepo, AuthRepo>();
-        services.AddScoped<IInvitationCodeRepository, InvitationCodeRepository>();
+        services.AddScoped<IHouseholdRepository, HouseholdRepository>();
 
         return services;
     }

@@ -6,6 +6,7 @@ public class Household {
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? InvitationCode { get; set; }
+    public DateTime? InvitationCodeExpiresAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

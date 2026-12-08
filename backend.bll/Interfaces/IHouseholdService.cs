@@ -1,6 +1,6 @@
 namespace Backend.BLL.Interfaces;
 
-public interface IInvitationCodeService {
+public interface IHouseholdService {
     Task<string> GetOrGenerateAsync(Guid householdId, Guid userId);
     Task<Guid> JoinAsync(string invitationCode, Guid userId);
 }
