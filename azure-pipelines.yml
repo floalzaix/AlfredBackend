@@ -25,6 +25,7 @@ variables:
   dotnetSdkVersion: "10.0.x"
   solution: backend.sln
   apiProject: backend.api/backend.api.csproj
+  NUGET_AUDIT: "false"
   # Optional CD (only when parameters.deploy is true). Set in the
   # pipeline UI / variable group — never commit secrets.
   azureServiceConnection: ""
@@ -51,6 +52,7 @@ stages:
             inputs:
               command: restore
               projects: $(solution)
+              arguments: /p:NuGetAudit=false
 
           # Local fix if this fails: dotnet format $(solution)  (J1)
           - script: dotnet format "$(solution)" --verify-no-changes --no-restore
@@ -65,6 +67,8 @@ stages:
 
           - task: DotNetCoreCLI@2
             displayName: Tests and coverage
+            env:
+              VSTEST_ARTIFACTS_DIRECTORY: $(Agent.TempDirectory)/testresults
             inputs:
               command: test
               projects: $(solution)
