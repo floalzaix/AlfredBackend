@@ -83,4 +83,49 @@ public class AuthRepo(AppDbContext db) : IAuthRepo
     {
         return await db.Users.FindAsync(new Guid(userId));
     }
+
+    public async Task<bool> ExistsUsername(string username, Guid excludedUserId)
+    {
+        string normalized = username.ToLower();
+
+        return await db.Users.AnyAsync(
+            u => u.Id != excludedUserId && u.Username.ToLower() == normalized
+        );
+    }
+
+    public async Task UpdateUser(User user)
+    {
+        db.Users.Update(user);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task DeleteUserTokensExcept(Guid userId, string keptJti)
+    {
+        await db.UserTokens
+            .Where(ut => ut.UserId == userId && ut.Jti != keptJti)
+            .ExecuteDeleteAsync();
+    }
+
+    public async Task<List<string>> GetHouseholdsWhereLastAdmin(Guid userId)
+    {
+        return await db.HouseholdMembers
+            .Where(m => m.UserId == userId && m.Role == HouseholdRole.Admin)
+            .Where(m => !db.HouseholdMembers.Any(other =>
+                other.HouseholdId == m.HouseholdId
+                && other.UserId != userId
+                && other.Role == HouseholdRole.Admin))
+            .Join(
+                db.Households,
+                m => m.HouseholdId,
+                h => h.Id,
+                (m, h) => h.Name)
+            .OrderBy(name => name)
+            .ToListAsync();
+    }
+
+    public async Task DeleteUser(User user)
+    {
+        db.Users.Remove(user);
+        await db.SaveChangesAsync();
+    }
 }
