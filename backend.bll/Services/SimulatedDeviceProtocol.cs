@@ -64,10 +64,15 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
             device.Id,
             id => InitialState(id, model.Type));
 
-        return Task.FromResult(new DeviceState(
-            DeviceStatus.Online,
-            this.Readings(device.Id, model, state)
-                .Select(reading => reading with { MeasuredAt = timeProvider.GetUtcNow().UtcDateTime }).ToArray()));
+        IReadOnlyList<DeviceReading> readings = this.Readings(device.Id, model, state);
+        if (model.Type == DeviceType.Sensor)
+        {
+            var measuredAt = timeProvider.GetUtcNow().UtcDateTime;
+            readings = readings.Select(reading => reading with { MeasuredAt = measuredAt })
+                .ToArray();
+        }
+
+        return Task.FromResult(new DeviceState(DeviceStatus.Online, readings));
     }
 
     public Task<DeviceState> SendCommandAsync(

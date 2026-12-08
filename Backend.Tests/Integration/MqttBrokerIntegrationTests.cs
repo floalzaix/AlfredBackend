@@ -141,8 +141,9 @@ public class MqttBrokerIntegrationTests : IAsyncLifetime
         string payload = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal("""{"power":false}""", payload);
         // …and the UI shows the change at once, other values kept.
-        Assert.Contains(new DeviceReading("power", "off"), state.Readings);
-        Assert.Contains(new DeviceReading("consumption", "61", "W"), state.Readings);
+        Assert.Contains(state.Readings, r => r.Key == "power" && r.Value == "off");
+        Assert.Contains(state.Readings,
+            r => r.Key == "consumption" && r.Value == "61" && r.Unit == "W" && r.MeasuredAt is not null);
     }
 
     //
