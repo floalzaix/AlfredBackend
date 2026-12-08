@@ -16,6 +16,17 @@ namespace Backend.BLL.Interfaces;
 
 public interface IDeviceService
 {
+    // SUP-01: called only by routes protected with the platform Admin policy.
+    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
+    Task<CompatibleDevice> CreateCatalogEntryAsync(
+        string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        CancellationToken cancellationToken);
+    Task<CompatibleDevice> UpdateCatalogEntryAsync(
+        Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        CancellationToken cancellationToken);
+    Task<CompatibleDevice> SetCatalogEntryStatusAsync(
+        Guid entryId, bool isActive, CancellationToken cancellationToken);
+
     Task<List<CompatibleDevice>> GetCatalogAsync(
         CancellationToken cancellationToken = default);
 

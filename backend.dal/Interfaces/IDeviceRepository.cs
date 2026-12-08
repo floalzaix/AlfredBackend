@@ -17,6 +17,10 @@ namespace Backend.DAL.Interfaces;
 
 public interface IDeviceRepository
 {
+    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
+    Task AddCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
+    Task UpdateCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
+
     Task<List<CompatibleDevice>> GetActiveCatalogAsync(
         CancellationToken cancellationToken = default);
 
