@@ -4,8 +4,9 @@
  *
  * It answers for every protocol of the catalog until real drivers
  * exist (APP-07). A simulated device behaves like a real one: it is
- * online once paired, keeps a state (power, brightness, position…)
- * and its sensor values move slowly over time.
+ * online once paired, keeps a state (power, brightness, color,
+ * position…) that commands change (CTL-01 to CTL-03), and its sensor
+ * values move slowly over time.
  *
  * Registered as a singleton: the state lives in memory. After a
  * restart it is rebuilt from the device id, so it stays stable.
@@ -36,6 +37,9 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
     // Settable values per device (power, brightness, position, target).
     private readonly ConcurrentDictionary<Guid, Dictionary<string, double>> states = new();
 
+    // CTL-02: current color of the color lights ("#RRGGBB").
+    private readonly ConcurrentDictionary<Guid, string> colors = new();
+
     //
     //  Methods
     //
@@ -62,8 +66,47 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
 
         return Task.FromResult(new DeviceState(
             DeviceStatus.Online,
-            this.Readings(device.Id, model.Type, state)
+            this.Readings(device.Id, model, state)
                 .Select(reading => reading with { MeasuredAt = timeProvider.GetUtcNow().UtcDateTime }).ToArray()));
+    }
+
+    public Task<DeviceState> SendCommandAsync(
+        Device device,
+        CompatibleDevice model,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        Dictionary<string, double> state = this.states.GetOrAdd(
+            device.Id,
+            id => InitialState(id, model.Type));
+
+        lock (state)
+        {
+            if (command.Power is bool power)
+            {
+                state["power"] = power ? 1 : 0;
+            }
+            if (command.Brightness is int brightness)
+            {
+                state["brightness"] = brightness;
+                // A real dimmer turns on when its brightness is raised.
+                if (command.Power is null && brightness > 0)
+                {
+                    state["power"] = 1;
+                }
+            }
+            if (command.Position is int position)
+            {
+                state["position"] = position;
+            }
+        }
+
+        if (command.Color is string color)
+        {
+            this.colors[device.Id] = color.ToUpperInvariant();
+        }
+
+        return this.GetStateAsync(device, model, cancellationToken);
     }
 
     public Task DisconnectAsync(
@@ -71,6 +114,7 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
         CancellationToken cancellationToken = default)
     {
         this.states.TryRemove(device.Id, out _);
+        this.colors.TryRemove(device.Id, out _);
         return Task.CompletedTask;
     }
 
@@ -95,7 +139,18 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
 
     private IReadOnlyList<DeviceReading> Readings(
         Guid deviceId,
-        DeviceType type,
+        CompatibleDevice model,
+        Dictionary<string, double> state)
+    {
+        lock (state)
+        {
+            return this.ReadingsLocked(deviceId, model, state);
+        }
+    }
+
+    private IReadOnlyList<DeviceReading> ReadingsLocked(
+        Guid deviceId,
+        CompatibleDevice model,
         Dictionary<string, double> state)
     {
         // Slow drift (one cycle per hour) shifted per device.
@@ -103,8 +158,14 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
         double hours = timeProvider.GetUtcNow().ToUnixTimeSeconds() / 3600.0;
         double wave = Math.Sin(hours * Math.Tau + phase);
 
-        return type switch
+        return model.Type switch
         {
+            DeviceType.Light when model.SupportsColor =>
+            [
+                new("power", OnOff(state["power"])),
+                new("brightness", Format(state["brightness"]), "%"),
+                new("color", this.colors.GetValueOrDefault(deviceId, "#FFD7A0"))
+            ],
             DeviceType.Light =>
             [
                 new("power", OnOff(state["power"])),

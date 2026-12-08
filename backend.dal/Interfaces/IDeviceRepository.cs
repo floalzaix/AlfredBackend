@@ -25,6 +25,10 @@ public interface IDeviceRepository
     Task<List<DeviceReading>> GetLatestSensorReadingsAsync(Guid deviceId,
         CancellationToken cancellationToken = default);
 
+    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
+    Task AddCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
+    Task UpdateCatalogEntryAsync(CompatibleDevice entry, CancellationToken cancellationToken);
+
     Task<List<CompatibleDevice>> GetActiveCatalogAsync(
         CancellationToken cancellationToken = default);
 

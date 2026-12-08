@@ -37,6 +37,53 @@ public static class DeviceRoutes
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         //
+        //  Platform catalog (SUP-01)
+        //
+
+        var catalog = mainRouter.MapGroup("/admin/device-catalog")
+            .WithTags("Device catalog administration")
+            .RequireAuthorization("Admin");
+
+        catalog.MapGet("/", async (DeviceController controller, CancellationToken cancellationToken) =>
+                await controller.GetManagedCatalog(cancellationToken))
+            .WithName("GetManagedDeviceCatalog")
+            .Produces<IEnumerable<ManagedCatalogEntryResponseDTO>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        catalog.MapPost("/", async (
+            DeviceController controller, SaveCatalogEntryRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await controller.CreateCatalogEntry(request, cancellationToken))
+            .WithName("CreateDeviceCatalogEntry")
+            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        catalog.MapPut("/{entryId:guid}", async (
+            DeviceController controller, Guid entryId, SaveCatalogEntryRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await controller.UpdateCatalogEntry(entryId, request, cancellationToken))
+            .WithName("UpdateDeviceCatalogEntry")
+            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        catalog.MapPatch("/{entryId:guid}", async (
+            DeviceController controller, Guid entryId, SetCatalogEntryStatusRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await controller.SetCatalogEntryStatus(entryId, request, cancellationToken))
+            .WithName("SetDeviceCatalogEntryStatus")
+            .Produces<ManagedCatalogEntryResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        //
         //  Household devices
         //
 
@@ -106,6 +153,46 @@ public static class DeviceRoutes
                     request,
                     cancellationToken))
             .WithName("UpdateHouseholdDevice")
+            .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // CTL-04: current state of one device (any member).
+        devices.MapGet("/{deviceId:guid}", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid deviceId,
+            CancellationToken cancellationToken) =>
+                await deviceController.GetDevice(
+                    claimsPrincipal,
+                    householdId,
+                    deviceId,
+                    cancellationToken))
+            .WithName("GetHouseholdDevice")
+            .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // CTL-01 to CTL-03: any member or admin; stranger -> 403,
+        // unsupported command -> 400, offline device -> 409.
+        devices.MapPost("/{deviceId:guid}/commands", async (
+            DeviceController deviceController,
+            ClaimsPrincipal claimsPrincipal,
+            Guid householdId,
+            Guid deviceId,
+            DeviceCommandRequestDTO request,
+            CancellationToken cancellationToken) =>
+                await deviceController.SendCommand(
+                    claimsPrincipal,
+                    householdId,
+                    deviceId,
+                    request,
+                    cancellationToken))
+            .WithName("SendDeviceCommand")
             .Produces<DeviceResponseDTO>(StatusCodes.Status200OK)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

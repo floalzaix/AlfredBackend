@@ -39,6 +39,44 @@ public class DeviceController(
     //  Methods
     //
 
+    public async Task<IResult> GetManagedCatalog(CancellationToken cancellationToken)
+    {
+        var entries = await deviceService.GetManagedCatalogAsync(cancellationToken);
+        return Results.Ok(entries.Select(ToManagedResponse));
+    }
+
+    public async Task<IResult> CreateCatalogEntry(
+        SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.CreateCatalogEntryAsync(
+            request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
+            request.SupportsColor, cancellationToken);
+        return Results.Created("/api/admin/device-catalog", ToManagedResponse(entry));
+    }
+
+    public async Task<IResult> UpdateCatalogEntry(
+        Guid entryId, SaveCatalogEntryRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.UpdateCatalogEntryAsync(
+            entryId, request.Name, request.Manufacturer, request.Type!.Value, request.Protocol!.Value,
+            request.SupportsColor, cancellationToken);
+        return Results.Ok(ToManagedResponse(entry));
+    }
+
+    public async Task<IResult> SetCatalogEntryStatus(
+        Guid entryId, SetCatalogEntryStatusRequestDTO request, CancellationToken cancellationToken)
+    {
+        var entry = await deviceService.SetCatalogEntryStatusAsync(
+            entryId, request.IsActive!.Value, cancellationToken);
+        return Results.Ok(ToManagedResponse(entry));
+    }
+
+    private static ManagedCatalogEntryResponseDTO ToManagedResponse(CompatibleDevice entry)
+    {
+        return new(entry.Id, entry.Name, entry.Manufacturer,
+            entry.Type.ToString(), entry.Protocol.ToString(), entry.SupportsColor, entry.IsActive);
+    }
+
     public async Task<IResult> GetCatalog(CancellationToken cancellationToken)
     {
         List<CompatibleDevice> catalog = await deviceService.GetCatalogAsync(
@@ -133,6 +171,40 @@ public class DeviceController(
         return Results.Ok(ToResponse(device));
     }
 
+    // CTL-04
+    public async Task<IResult> GetDevice(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.GetDeviceAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
+    // CTL-01 to CTL-03
+    public async Task<IResult> SendCommand(
+        ClaimsPrincipal claimsPrincipal,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommandRequestDTO request,
+        CancellationToken cancellationToken)
+    {
+        DeviceWithState device = await deviceService.SendCommandAsync(
+            GetUserId(claimsPrincipal),
+            householdId,
+            deviceId,
+            new DeviceCommand(request.Power, request.Brightness, request.Color, request.Position),
+            cancellationToken);
+
+        return Results.Ok(ToResponse(device));
+    }
+
     public async Task<IResult> DeleteDevice(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
@@ -159,7 +231,8 @@ public class DeviceController(
             model.Name,
             model.Manufacturer,
             model.Type.ToString(),
-            model.Protocol.ToString());
+            model.Protocol.ToString(),
+            model.SupportsColor);
     }
 
     private static DeviceResponseDTO ToResponse(DeviceWithState device)

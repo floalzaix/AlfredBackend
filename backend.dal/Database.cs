@@ -182,7 +182,7 @@ public class AppDbContext(
     private static readonly CompatibleDevice[] CompatibleDeviceCatalog =
     [
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000001"), Name = "Ampoule connectée blanche", Manufacturer = "Lumina", Type = DeviceType.Light, Protocol = DeviceProtocol.Zigbee, IsActive = true },
-        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000002"), Name = "Ampoule couleur RGB", Manufacturer = "Lumina", Type = DeviceType.Light, Protocol = DeviceProtocol.Wifi, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000002"), Name = "Ampoule couleur RGB", Manufacturer = "Lumina", Type = DeviceType.Light, Protocol = DeviceProtocol.Wifi, SupportsColor = true, IsActive = true },
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000003"), Name = "Volet roulant motorisé", Manufacturer = "Volta", Type = DeviceType.Shutter, Protocol = DeviceProtocol.ZWave, IsActive = true },
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000004"), Name = "Capteur température et humidité", Manufacturer = "Sensia", Type = DeviceType.Sensor, Protocol = DeviceProtocol.Zigbee, IsActive = true },
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000005"), Name = "Sonde extérieure température et humidité", Manufacturer = "Sensia", Type = DeviceType.Sensor, Protocol = DeviceProtocol.Matter, IsActive = true },

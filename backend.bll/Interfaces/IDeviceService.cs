@@ -20,6 +20,17 @@ public interface IDeviceService
         string period, CancellationToken cancellationToken = default);
     Task CollectSensorReadingsAsync(CancellationToken cancellationToken = default);
 
+    // SUP-01: called only by routes protected with the platform Admin policy.
+    Task<List<CompatibleDevice>> GetManagedCatalogAsync(CancellationToken cancellationToken);
+    Task<CompatibleDevice> CreateCatalogEntryAsync(
+        string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        bool supportsColor, CancellationToken cancellationToken);
+    Task<CompatibleDevice> UpdateCatalogEntryAsync(
+        Guid entryId, string name, string manufacturer, DeviceType type, DeviceProtocol protocol,
+        bool supportsColor, CancellationToken cancellationToken);
+    Task<CompatibleDevice> SetCatalogEntryStatusAsync(
+        Guid entryId, bool isActive, CancellationToken cancellationToken);
+
     Task<List<CompatibleDevice>> GetCatalogAsync(
         CancellationToken cancellationToken = default);
 
@@ -59,6 +70,21 @@ public interface IDeviceService
         Guid householdId,
         Guid deviceId,
         Guid? roomId,
+        CancellationToken cancellationToken = default);
+
+    // CTL-04
+    Task<DeviceWithState> GetDeviceAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        CancellationToken cancellationToken = default);
+
+    // CTL-01 to CTL-03
+    Task<DeviceWithState> SendCommandAsync(
+        Guid userId,
+        Guid householdId,
+        Guid deviceId,
+        DeviceCommand command,
         CancellationToken cancellationToken = default);
 
     Task DeleteDeviceAsync(
