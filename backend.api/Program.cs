@@ -12,15 +12,16 @@
 //  Imports
 //
 
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi;
-
 // Perso
 
 using Backend.API;
 using Backend.API.Routes;
 using Backend.BLL;
+
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 
 //
 //  Builder 
@@ -123,6 +124,9 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+// Path base must be early so auth / routing see /api correctly.
+app.UsePathBase("/api");
+
 //
 //  Path base
 //
@@ -155,7 +159,14 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
-app.UseHttpsRedirection();
+
+// App Service: keep HTTPS Only on; set AppConfig:UseHttpsRedirection
+// to false so the app does not redirect behind the TLS-terminating proxy.
+var appConfig = app.Services.GetRequiredService<IOptions<AppConfig>>().Value;
+if (appConfig.UseHttpsRedirection)
+{
+    app.UseHttpsRedirection();
+}
 
 //
 //  Routes
