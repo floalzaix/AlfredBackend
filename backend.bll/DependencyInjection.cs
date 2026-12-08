@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IHouseholdService, HouseholdService>();
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddScoped<IRoutineService, RoutineService>();
+        services.AddScoped<ISceneService, SceneService>();
 
         // ROU-04 / ROU-07: schedule time zone and scheduler rhythm.
         services.AddOptions<RoutineConfig>()

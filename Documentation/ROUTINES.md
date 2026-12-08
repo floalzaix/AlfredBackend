@@ -43,3 +43,32 @@ one result per action (device, success, message). A failing action
 
 Its actions are removed from the routines; a trigger or condition on
 it is kept without device and therefore never fires / never holds.
+
+# Scenes (ROU-10)
+
+A scene arranges **2 to 64 lights** in **1D** (`Line`: a strip, in
+order) or **2D** (`Grid`: `columns` per row, filled row by row) and gives
+each position a color:
+
+| Effect | Result |
+| --- | --- |
+| `Solid` | every light gets `primaryColor` |
+| `Gradient` | `primaryColor` -> `secondaryColor` along the strip; in a grid `Horizontal`, `Vertical` or `Diagonal` |
+| `Alternate` | every other light in 1D, checkerboard in 2D |
+| `Radial` (grid only) | `primaryColor` at the center -> `secondaryColor` at the corners |
+
+`brightness` (0-100) applies to all lights; 0 turns them off. Color
+lights get the color; white lights get a brightness following the
+color's lightness so the pattern still shows.
+
+Routes (under `/api/households/{householdId}/scenes`): `GET`, `POST`,
+`POST /preview` (colors without saving), `GET|PUT|DELETE /{id}`,
+`POST /{id}/apply`. Members list, preview and apply; admins create,
+edit and delete (403 for members); non-members get 404.
+
+**Coordinated**: `apply` sends all the commands at the same time
+(`Task.WhenAll`, protocol layer only) and returns one result per light;
+an offline light fails alone. The colors come from `ScenePattern`, a
+pure function shared by the preview and the application. Deleting a
+light removes it from its scenes. Animated scenes (a wave moving over
+time) are not covered yet.

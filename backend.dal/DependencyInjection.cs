@@ -77,6 +77,7 @@ public static class DependencyInjection
         services.AddScoped<IRoomRepository, RoomRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<IRoutineRepository, RoutineRepository>();
+        services.AddScoped<ISceneRepository, SceneRepository>();
 
         return services;
     }
