@@ -78,8 +78,21 @@ public static class DependencyInjection
         services.AddScoped<IHouseholdService, HouseholdService>();
         services.AddScoped<IDeviceService, DeviceService>();
 
-        // APP-04: protocol drivers, tried in this order. APP-07 registers
-        // real drivers (MQTT, …) above the simulated one.
+        // APP-04: protocol drivers, tried in this order. Real drivers
+        // come first; the simulated one answers for everything else.
+        services.AddOptions<MqttConfig>()
+            .BindConfiguration("MqttConfig")
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // APP-07: one instance is both a driver and the hosted service
+        // that keeps the broker connection (no-op when disabled).
+        services.AddSingleton<MqttDeviceProtocol>();
+        services.AddSingleton<IDeviceProtocol>(
+            sp => sp.GetRequiredService<MqttDeviceProtocol>());
+        services.AddHostedService(
+            sp => sp.GetRequiredService<MqttDeviceProtocol>());
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IDeviceProtocol, SimulatedDeviceProtocol>();
 

@@ -1,9 +1,11 @@
 # Local development stack for Alfred backend.
 # - db: PostgreSQL from backend.dal/Dockerfile (dev only; password is tracked)
+# - mqtt: optional Mosquitto broker for real MQTT devices (APP-07)
 # - api: optional, built from the root Dockerfile
 #
 # Usage:
 #   docker compose up -d db
+#   docker compose up -d mqtt       # then MqttConfig__Enabled=true
 #   docker compose up --build api   # needs DALConfig__ConnectionString + JwtConfig__Key
 
 services:
@@ -16,6 +18,16 @@ services:
       - "4040:4040"
     volumes:
       - alfred_pgdata:/var/lib/postgresql
+    restart: unless-stopped
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: alfred-mqtt
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - alfred_mqttdata:/mosquitto/data
     restart: unless-stopped
 
   api:
@@ -34,8 +46,12 @@ services:
       # DALConfig__ConnectionString: Host=db;Port=4040;Database=alfred_db;Username=...;Password=...
       # JwtConfig__Key: <base64-signing-key>
       Cors__AllowedOrigins__0: http://localhost:8080
+      # APP-07: real MQTT devices (optional, see Documentation/MQTT.md)
+      # MqttConfig__Enabled: "true"
+      # MqttConfig__Host: mqtt
     profiles:
       - full
 
 volumes:
   alfred_pgdata:
+  alfred_mqttdata:
