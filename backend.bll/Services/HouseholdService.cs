@@ -66,12 +66,32 @@ public class HouseholdService(
             cancellationToken);
     }
 
+    /**
+     * FOY-03: rename a household (household admin only).
+     *
+     * Not a member -> 404, so the API does not reveal whether the
+     * household exists. Member without the Admin role -> 403.
+     */
     public async Task UpdateHouseholdAsync(
         Guid householdId,
         Guid userId,
         string name,
         CancellationToken cancellationToken = default)
     {
+        var member = await householdRepository.GetMemberAsync(
+            householdId,
+            userId,
+            cancellationToken)
+            ?? throw new NotFoundException("Foyer introuvable.");
+
+        if (member.Role != HouseholdRole.Admin)
+        {
+            throw new ForbiddenException(
+                "Seul un administrateur du foyer peut modifier son nom.");
+        }
+
+        // The repository re-checks the Admin role in the same query,
+        // so a demotion between the two calls still ends in 404.
         var updated = await householdRepository.UpdateHouseholdAsync(
             householdId,
             userId,
