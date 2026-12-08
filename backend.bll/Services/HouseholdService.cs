@@ -10,7 +10,7 @@ public class HouseholdService(IHouseholdRepository repository) : IHouseholdServi
     // Redeem an active invitation and add the authenticated user as a member.
     public async Task<Guid> JoinAsync(string invitationCode, Guid userId) =>
         await repository.AddMemberByCodeAsync(invitationCode.ToUpperInvariant(), userId)
-            ?? throw new NotFoundException("Code d’invitation introuvable.");
+            ?? throw new NotFoundException("Code d’invitation invalide ou expiré.");
 
     // Return the active code or create one valid for 24 hours for a household administrator.
     public async Task<string> GetOrGenerateAsync(Guid householdId, Guid userId) {

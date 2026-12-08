@@ -16,13 +16,20 @@ public class HouseholdRepository(AppDbContext db) : IHouseholdRepository {
         if (ids.Count == 0) return null;
 
         var householdId = ids.Single();
-        var inserted = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "HouseholdMembers" ("HouseholdId", "UserId", "Role", "JoinedAt")
-            VALUES ({householdId}, {userId}, {nameof(HouseholdRole.Member)}, {DateTime.UtcNow})
-            ON CONFLICT ("HouseholdId", "UserId") DO NOTHING
-            """);
-        if (inserted == 0)
+        db.HouseholdMembers.Add(new HouseholdMember {
+            HouseholdId = householdId,
+            UserId = userId,
+            Role = HouseholdRole.Member,
+            JoinedAt = DateTime.UtcNow
+        });
+        try {
+            await db.SaveChangesAsync();
+        } catch (DbUpdateException ex) when (ex.InnerException is PostgresException {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "PK_HouseholdMembers"
+        }) {
             throw new ConflictException("Vous êtes déjà membre de ce foyer.");
+        }
 
         await transaction.CommitAsync();
         return householdId;
