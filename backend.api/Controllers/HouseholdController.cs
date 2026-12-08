@@ -21,6 +21,18 @@ namespace Backend.API.Controllers;
 
 public class HouseholdController(IHouseholdService householdService)
 {
+    public async Task<IResult> Leave(
+        Guid id,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(user, out var userId))
+            return Results.Unauthorized();
+
+        await householdService.LeaveHouseholdAsync(id, userId, cancellationToken);
+        return Results.NoContent();
+    }
+
     public async Task<IResult> List(
         ClaimsPrincipal user,
         CancellationToken cancellationToken)

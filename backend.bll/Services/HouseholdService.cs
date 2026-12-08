@@ -24,6 +24,25 @@ public class HouseholdService(
     IHouseholdRepository householdRepository
 ) : IHouseholdService
 {
+    /** Removes only the caller's membership; a household must retain an administrator. */
+    public async Task LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        var result = await householdRepository.LeaveHouseholdAsync(
+            householdId, userId, cancellationToken);
+
+        switch (result)
+        {
+            case HouseholdLeaveResult.NotMember:
+                throw new NotFoundException("Foyer introuvable ou vous n'en êtes pas membre.");
+            case HouseholdLeaveResult.LastAdmin:
+                throw new ConflictException(
+                    "Vous êtes le dernier administrateur de ce foyer. Promouvez un autre membre ou supprimez le foyer avant de le quitter.");
+            case HouseholdLeaveResult.ConcurrentChange:
+                throw new ConflictException("Les membres du foyer ont changé. Veuillez réessayer.");
+        }
+    }
+
     private const string InvitationAlphabet =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
