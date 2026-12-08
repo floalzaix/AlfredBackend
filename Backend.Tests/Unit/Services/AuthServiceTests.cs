@@ -352,4 +352,160 @@ public class AuthServiceTests
 
         Assert.Same(user, result);
     }
+
+    //
+    //  Methods — Profile (AUTH-05, AUTH-06, AUTH-07)
+    //
+
+    [Fact]
+    public async Task UpdateUsername_WhenTaken_ShouldThrowConflict()
+    {
+        User user = this.SetupUser();
+        this.authRepo
+            .Setup(r => r.ExistsUsername("bob", user.Id))
+            .ReturnsAsync(true);
+
+        ConflictException ex = await Assert.ThrowsAsync<ConflictException>(
+            () => this.authService.UpdateUsername(user.Id.ToString(), " bob ")
+        );
+
+        Assert.Equal(409, ex.StatusCode);
+        this.authRepo.Verify(r => r.UpdateUser(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateUsername_WhenFree_ShouldSaveTrimmedName()
+    {
+        User user = this.SetupUser();
+        this.authRepo
+            .Setup(r => r.ExistsUsername("bob", user.Id))
+            .ReturnsAsync(false);
+
+        User result = await this.authService.UpdateUsername(
+            user.Id.ToString(),
+            "  bob "
+        );
+
+        Assert.Equal("bob", result.Username);
+        this.authRepo.Verify(r => r.UpdateUser(user), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenCurrentPasswordWrong_ShouldThrowForbidden()
+    {
+        User user = this.SetupUser();
+        this.SetupPasswordCheck(user, "Wrong1!", PasswordVerificationResult.Failed);
+
+        await Assert.ThrowsAsync<ForbiddenException>(
+            () => this.authService.ChangePassword(
+                user.Id.ToString(),
+                "current-jti",
+                "Wrong1!",
+                "NewPassword1!"
+            )
+        );
+
+        this.authRepo.Verify(r => r.UpdateUser(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenCurrentPasswordValid_ShouldHashAndRevokeOtherSessions()
+    {
+        User user = this.SetupUser();
+        this.SetupPasswordCheck(user, "Password1!", PasswordVerificationResult.Success);
+        this.passwordHasher
+            .Setup(h => h.HashPassword(user, "NewPassword1!"))
+            .Returns("new-hash");
+
+        await this.authService.ChangePassword(
+            user.Id.ToString(),
+            "current-jti",
+            "Password1!",
+            "NewPassword1!"
+        );
+
+        Assert.Equal("new-hash", user.PasswordHash);
+        this.authRepo.Verify(r => r.UpdateUser(user), Times.Once);
+        this.authRepo.Verify(
+            r => r.DeleteUserTokensExcept(user.Id, "current-jti"),
+            Times.Once
+        );
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WhenLastAdminOfHousehold_ShouldThrowConflict()
+    {
+        User user = this.SetupUser();
+        this.SetupPasswordCheck(user, "Password1!", PasswordVerificationResult.Success);
+        this.authRepo
+            .Setup(r => r.GetHouseholdsWhereLastAdmin(user.Id))
+            .ReturnsAsync(["Maison"]);
+
+        ConflictException ex = await Assert.ThrowsAsync<ConflictException>(
+            () => this.authService.DeleteAccount(user.Id.ToString(), "Password1!")
+        );
+
+        Assert.Contains("Maison", ex.Message);
+        this.authRepo.Verify(r => r.DeleteUser(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WhenPasswordWrong_ShouldThrowForbidden()
+    {
+        User user = this.SetupUser();
+        this.SetupPasswordCheck(user, "Wrong1!", PasswordVerificationResult.Failed);
+
+        await Assert.ThrowsAsync<ForbiddenException>(
+            () => this.authService.DeleteAccount(user.Id.ToString(), "Wrong1!")
+        );
+
+        this.authRepo.Verify(r => r.DeleteUser(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_WhenAllowed_ShouldDeleteUser()
+    {
+        User user = this.SetupUser();
+        this.SetupPasswordCheck(user, "Password1!", PasswordVerificationResult.Success);
+        this.authRepo
+            .Setup(r => r.GetHouseholdsWhereLastAdmin(user.Id))
+            .ReturnsAsync([]);
+
+        await this.authService.DeleteAccount(user.Id.ToString(), "Password1!");
+
+        this.authRepo.Verify(r => r.DeleteUser(user), Times.Once);
+    }
+
+    //
+    //  Helpers
+    //
+
+    private User SetupUser()
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "alice",
+            Email = "alice@example.com",
+            PasswordHash = "hashed",
+            Role = "User"
+        };
+
+        this.authRepo
+            .Setup(r => r.GetUserById(user.Id.ToString()))
+            .ReturnsAsync(user);
+
+        return user;
+    }
+
+    private void SetupPasswordCheck(
+        User user,
+        string password,
+        PasswordVerificationResult result
+    )
+    {
+        this.passwordHasher
+            .Setup(h => h.VerifyHashedPassword(user, "hashed", password))
+            .Returns(result);
+    }
 }

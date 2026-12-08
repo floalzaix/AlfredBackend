@@ -1,17 +1,94 @@
+/**
+ * Persistence contract for households and memberships.
+ *
+ * Covers CRUD, member listing, invitation codes, and the
+ * membership lookup used by the Room feature.
+ */
+
+//
+//  Imports
+//
+
 using Backend.Models;
 
 namespace Backend.DAL.Interfaces;
 
-public sealed record HouseholdInvitationState(HouseholdRole Role, string? Code, DateTime? ExpiresAt);
+//
+//  Interface
+//
 
-public sealed record HouseholdMemberInfo(Guid UserId, string Username, HouseholdRole Role);
+public interface IHouseholdRepository
+{
+    Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 
-public interface IHouseholdRepository {
-    Task<IReadOnlyList<HouseholdMemberInfo>> ListMembersAsync(Guid householdId, Guid userId);
-    Task ChangeRoleAsync(Guid householdId, Guid userId, Guid targetId, HouseholdRole role);
-    Task RemoveMemberAsync(Guid householdId, Guid userId, Guid targetId);
-    Task ReplaceCodeAsync(Guid householdId, Guid userId, string? code);
-    Task<HouseholdInvitationState?> GetStateAsync(Guid householdId, Guid userId);
-    Task<bool> TrySetCodeAsync(Guid householdId, Guid userId, string code);
-    Task<Guid?> AddMemberByCodeAsync(string code, Guid userId);
+    Task<Household> CreateHouseholdWithAdminAsync(
+        Household household,
+        HouseholdMember adminMembership,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> UpdateHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        string name,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdMember?> GetMemberAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdMemberInfo[]> ListMembersForUserAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<HouseholdInvitationState?> GetInvitationStateAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> TrySetInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        string code,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks an active invitation and adds the user as Member.
+    /// Returns null when the code is missing or expired.
+    /// </summary>
+    Task<Guid?> AddMemberByCodeAsync(
+        string code,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces or clears the invitation code (admin only).
+    /// Pass null to revoke.
+    /// </summary>
+    Task ReplaceInvitationCodeAsync(
+        Guid householdId,
+        Guid actorUserId,
+        string? code,
+        CancellationToken cancellationToken = default);
 }

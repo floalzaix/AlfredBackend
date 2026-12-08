@@ -1,119 +1,404 @@
+/**
+ * Handles the database interactions for the
+ * household and household member models.
+ */
+
+//
+//  Imports
+//
+
 using Backend.DAL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
+
 using Microsoft.EntityFrameworkCore;
+
 using Npgsql;
 
 namespace Backend.DAL.Repositories;
 
-public class HouseholdRepository(AppDbContext db) : IHouseholdRepository {
-    public async Task<Guid?> AddMemberByCodeAsync(string code, Guid userId) {
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        // The conditional update locks the household until the membership commits.
-        var activeInvitation = db.Households
-            .Where(household => household.InvitationCode == code &&
-                household.InvitationCodeExpiresAt > DateTime.UtcNow);
+//
+//  Class
+//
+
+public class HouseholdRepository(
+    AppDbContext db
+) : IHouseholdRepository
+{
+    //
+    //  Methods
+    //
+
+    public async Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await db.HouseholdMembers
+            .AsNoTracking()
+            .Where(member => member.UserId == userId)
+            .Join(
+                db.Households.AsNoTracking(),
+                member => member.HouseholdId,
+                household => household.Id,
+                (member, household) => new { member, household })
+            .OrderByDescending(row => row.household.CreatedAt)
+            .Select(row => new HouseholdListItem(
+                row.household.Id,
+                row.household.Name,
+                row.household.CreatedAt,
+                row.member.Role))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Household> CreateHouseholdWithAdminAsync(
+        Household household,
+        HouseholdMember adminMembership,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+        db.Households.Add(household);
+        db.HouseholdMembers.Add(adminMembership);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return household;
+    }
+
+    public async Task<bool> UpdateHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        var household = await db.Households
+            .Where(item => item.Id == householdId)
+            .Where(item => db.HouseholdMembers.Any(member =>
+                member.HouseholdId == item.Id
+                && member.UserId == userId
+                && member.Role == HouseholdRole.Admin))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (household is null)
+        {
+            return false;
+        }
+
+        household.Name = name;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteHouseholdAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var household = await db.Households
+            .Where(item => item.Id == householdId)
+            .Where(item => db.HouseholdMembers.Any(member =>
+                member.HouseholdId == item.Id
+                && member.UserId == userId
+                && member.Role == HouseholdRole.Admin))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (household is null)
+        {
+            return false;
+        }
+
+        db.Households.Remove(household);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public Task<HouseholdMember?> GetMemberAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return db.HouseholdMembers.SingleOrDefaultAsync(
+            m => m.HouseholdId == householdId && m.UserId == userId,
+            cancellationToken);
+    }
+
+    public Task<HouseholdMemberInfo[]> ListMembersForUserAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var accessibleHouseholdIds = db.HouseholdMembers
+            .Where(membership => membership.UserId == userId)
+            .Select(membership => membership.HouseholdId);
+
+        return db.HouseholdMembers
+            .Where(membership =>
+                membership.HouseholdId == householdId
+                && accessibleHouseholdIds.Contains(membership.HouseholdId))
+            .Join(
+                db.Users,
+                membership => membership.UserId,
+                user => user.Id,
+                (membership, user) => new { membership, user })
+            .OrderBy(row => row.user.Username)
+            .ThenBy(row => row.user.Id)
+            .Select(row => new HouseholdMemberInfo(
+                row.membership.UserId,
+                row.user.Username,
+                row.membership.Role))
+            .ToArrayAsync(cancellationToken);
+    }
+
+    public Task<HouseholdInvitationState?> GetInvitationStateAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return db.HouseholdMembers
+            .Where(member =>
+                member.HouseholdId == householdId && member.UserId == userId)
+            .Join(
+                db.Households,
+                member => member.HouseholdId,
+                household => household.Id,
+                (member, household) => new HouseholdInvitationState(
+                    member.Role,
+                    household.InvitationCode,
+                    household.InvitationCodeExpiresAt))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> TrySetInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await db.Households
+                .Where(household => household.Id == householdId)
+                .Where(household =>
+                    household.InvitationCode == null
+                    || household.InvitationCodeExpiresAt == null
+                    || household.InvitationCodeExpiresAt <= DateTime.UtcNow)
+                .Where(household => db.HouseholdMembers.Any(member =>
+                    member.HouseholdId == household.Id
+                    && member.UserId == userId
+                    && member.Role == HouseholdRole.Admin))
+                .ExecuteUpdateAsync(
+                    update => update
+                        .SetProperty(h => h.InvitationCode, code)
+                        .SetProperty(
+                            h => h.InvitationCodeExpiresAt,
+                            DateTime.UtcNow.AddHours(24)),
+                    cancellationToken);
+
+            return updated == 1;
+        }
+        catch (PostgresException ex) when (
+            ex.SqlState == PostgresErrorCodes.UniqueViolation
+            && ex.ConstraintName == "IX_Households_InvitationCode")
+        {
+            return false;
+        }
+    }
+
+    public async Task<Guid?> AddMemberByCodeAsync(
+        string code,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Conditional update locks the household until membership commits.
+        var activeInvitation = db.Households.Where(household =>
+            household.InvitationCode == code
+            && household.InvitationCodeExpiresAt > DateTime.UtcNow);
+
         var locked = await activeInvitation.ExecuteUpdateAsync(
-            update => update.SetProperty(household => household.InvitationCode, household => household.InvitationCode));
-        if (locked == 0) return null;
+            update => update.SetProperty(
+                household => household.InvitationCode,
+                household => household.InvitationCode),
+            cancellationToken);
+
+        if (locked == 0)
+        {
+            return null;
+        }
 
         var householdId = await db.Households
             .Where(household => household.InvitationCode == code)
             .Select(household => household.Id)
-            .SingleAsync();
-        db.HouseholdMembers.Add(new HouseholdMember {
+            .SingleAsync(cancellationToken);
+
+        db.HouseholdMembers.Add(new HouseholdMember
+        {
             HouseholdId = householdId,
             UserId = userId,
             Role = HouseholdRole.Member,
             JoinedAt = DateTime.UtcNow
         });
-        try {
-            await db.SaveChangesAsync();
-        } catch (DbUpdateException ex) when (ex.InnerException is PostgresException {
-            SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: "PK_HouseholdMembers"
-        }) {
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "PK_HouseholdMembers"
+            })
+        {
             throw new ConflictException("Vous êtes déjà membre de ce foyer.");
         }
 
-        await transaction.CommitAsync();
+        await transaction.CommitAsync(cancellationToken);
         return householdId;
     }
 
-    public Task<HouseholdInvitationState?> GetStateAsync(Guid householdId, Guid userId) =>
-        db.HouseholdMembers
-            .Where(member => member.HouseholdId == householdId && member.UserId == userId)
-            .Join(db.Households, member => member.HouseholdId, household => household.Id,
-                (member, household) => new HouseholdInvitationState(member.Role, household.InvitationCode, household.InvitationCodeExpiresAt))
-            .SingleOrDefaultAsync();
+    public async Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
 
-    public async Task<bool> TrySetCodeAsync(Guid householdId, Guid userId, string code) {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await LockAndAuthorizeAsync(householdId, userId);
-        try {
-            var updated = await db.Households
-                .Where(h => h.Id == householdId && (h.InvitationCode == null || h.InvitationCodeExpiresAt == null || h.InvitationCodeExpiresAt <= DateTime.UtcNow) &&
-                    db.HouseholdMembers.Any(m => m.HouseholdId == h.Id &&
-                        m.UserId == userId && m.Role == HouseholdRole.Admin))
-                .ExecuteUpdateAsync(update => update.SetProperty(h => h.InvitationCode, code)
-                    .SetProperty(h => h.InvitationCodeExpiresAt, DateTime.UtcNow.AddHours(24)));
-            await tx.CommitAsync();
-            return updated == 1;
-        } catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation &&
-            ex.ConstraintName == "IX_Households_InvitationCode") {
-            return false;
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(
+            m => m.HouseholdId == householdId && m.UserId == targetUserId,
+            cancellationToken)
+            ?? throw new NotFoundException("Membre introuvable.");
+
+        if (member.Role == HouseholdRole.Admin
+            && role == HouseholdRole.Member
+            && await db.HouseholdMembers.CountAsync(
+                m => m.HouseholdId == householdId
+                    && m.Role == HouseholdRole.Admin,
+                cancellationToken) <= 1)
+        {
+            throw new ConflictException(
+                "Le dernier administrateur ne peut pas être rétrogradé.");
+        }
+
+        member.Role = role;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        if (actorUserId == targetUserId)
+        {
+            throw new ConflictException(
+                "Vous ne pouvez pas vous retirer par cette action.");
+        }
+
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(
+            m => m.HouseholdId == householdId && m.UserId == targetUserId,
+            cancellationToken)
+            ?? throw new NotFoundException("Membre introuvable.");
+
+        if (member.Role == HouseholdRole.Admin
+            && await db.HouseholdMembers.CountAsync(
+                m => m.HouseholdId == householdId
+                    && m.Role == HouseholdRole.Admin,
+                cancellationToken) <= 1)
+        {
+            throw new ConflictException(
+                "Le dernier administrateur ne peut pas être retiré.");
+        }
+
+        db.HouseholdMembers.Remove(member);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task ReplaceInvitationCodeAsync(
+        Guid householdId,
+        Guid actorUserId,
+        string? code,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        var household = await db.Households.SingleAsync(
+            h => h.Id == householdId,
+            cancellationToken);
+
+        household.InvitationCode = code;
+        household.InvitationCodeExpiresAt = code is null
+            ? null
+            : DateTime.UtcNow.AddHours(24);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Households_InvitationCode"
+            })
+        {
+            throw new ConflictException(
+                "Impossible de générer un code d’invitation unique.");
         }
     }
-    // All membership and invitation changes take the same household row lock as redemption.
-    private async Task LockAndAuthorizeAsync(Guid householdId, Guid userId) {
-        var locked = await db.Households.Where(h => h.Id == householdId)
-            .ExecuteUpdateAsync(update => update.SetProperty(h => h.Name, h => h.Name));
-        if (locked == 0) throw new NotFoundException("Foyer introuvable.");
-        var role = await db.HouseholdMembers.Where(m => m.HouseholdId == householdId && m.UserId == userId)
-            .Select(m => (HouseholdRole?)m.Role).SingleOrDefaultAsync();
-        if (role != HouseholdRole.Admin) throw new ForbiddenException("Seul un administrateur peut g�rer le foyer.");
-    }
 
-    public async Task<IReadOnlyList<HouseholdMemberInfo>> ListMembersAsync(Guid householdId, Guid userId) {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await LockAndAuthorizeAsync(householdId, userId);
-        var members = await db.HouseholdMembers.Where(m => m.HouseholdId == householdId)
-            .Join(db.Users, m => m.UserId, u => u.Id, (m, u) => new HouseholdMemberInfo(m.UserId, u.Username, m.Role)).ToListAsync();
-        await tx.CommitAsync();
-        return members;
-    }
+    private async Task LockAndRequireAdminAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var locked = await db.Households
+            .Where(h => h.Id == householdId)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(h => h.Name, h => h.Name),
+                cancellationToken);
 
-    public async Task ChangeRoleAsync(Guid householdId, Guid userId, Guid targetId, HouseholdRole role) {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await LockAndAuthorizeAsync(householdId, userId);
-        var member = await db.HouseholdMembers.SingleOrDefaultAsync(m => m.HouseholdId == householdId && m.UserId == targetId)
-            ?? throw new NotFoundException("Membre introuvable.");
-        if (member.Role == HouseholdRole.Admin && role == HouseholdRole.Member &&
-            await db.HouseholdMembers.CountAsync(m => m.HouseholdId == householdId && m.Role == HouseholdRole.Admin) <= 1)
-            throw new ConflictException("Le dernier administrateur ne peut pas �tre r�trograd�.");
-        member.Role = role;
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-    }
+        if (locked == 0)
+        {
+            throw new NotFoundException("Foyer introuvable.");
+        }
 
-    public async Task RemoveMemberAsync(Guid householdId, Guid userId, Guid targetId) {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await LockAndAuthorizeAsync(householdId, userId);
-        if (userId == targetId) throw new ConflictException("Vous ne pouvez pas vous retirer par cette action.");
-        var member = await db.HouseholdMembers.SingleOrDefaultAsync(m => m.HouseholdId == householdId && m.UserId == targetId)
-            ?? throw new NotFoundException("Membre introuvable.");
-        db.HouseholdMembers.Remove(member);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
-    }
+        var role = await db.HouseholdMembers
+            .Where(m => m.HouseholdId == householdId && m.UserId == userId)
+            .Select(m => (HouseholdRole?)m.Role)
+            .SingleOrDefaultAsync(cancellationToken);
 
-    public async Task ReplaceCodeAsync(Guid householdId, Guid userId, string? code) {
-        await using var tx = await db.Database.BeginTransactionAsync();
-        await LockAndAuthorizeAsync(householdId, userId);
-        var household = await db.Households.SingleAsync(h => h.Id == householdId);
-        household.InvitationCode = code;
-        household.InvitationCodeExpiresAt = code is null ? null : DateTime.UtcNow.AddHours(24);
-        await db.SaveChangesAsync();
-        await tx.CommitAsync();
+        if (role != HouseholdRole.Admin)
+        {
+            throw new ForbiddenException(
+                "Seul un administrateur peut gérer le foyer.");
+        }
     }
 }

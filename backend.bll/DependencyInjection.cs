@@ -35,6 +35,7 @@ using Backend.Models;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Backend.BLL;
 
@@ -73,7 +74,14 @@ public static class DependencyInjection
         services.AddScoped<IExampleService, ExampleService>();
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IRoomService, RoomService>();
         services.AddScoped<IHouseholdService, HouseholdService>();
+        services.AddScoped<IDeviceService, DeviceService>();
+
+        // APP-04: protocol drivers, tried in this order. APP-07 registers
+        // real drivers (MQTT, …) above the simulated one.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IDeviceProtocol, SimulatedDeviceProtocol>();
 
         return services;
     }

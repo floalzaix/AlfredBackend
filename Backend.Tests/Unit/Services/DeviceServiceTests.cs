@@ -1,0 +1,300 @@
+/**
+ * Unit tests for DeviceService (APP-02 to APP-06).
+ *
+ * Repositories and the protocol layer are mocked: these tests
+ * check access rules, validation and the protocol calls.
+ */
+
+//
+//  Imports
+//
+
+namespace Backend.Tests.Unit.Services;
+
+using Backend.BLL.Interfaces;
+using Backend.BLL.Services;
+using Backend.DAL.Interfaces;
+using Backend.Models;
+using Backend.Models.Exceptions;
+
+using Moq;
+
+//
+//  Class
+//
+
+public class DeviceServiceTests
+{
+    //
+    //  Properties
+    //
+
+    private readonly Mock<IDeviceRepository> deviceRepository = new();
+    private readonly Mock<IHouseholdRepository> householdRepository = new();
+    private readonly Mock<IRoomRepository> roomRepository = new();
+    private readonly Mock<IDeviceProtocol> protocol = new();
+    private readonly DeviceService deviceService;
+
+    private readonly Guid householdId = Guid.NewGuid();
+    private readonly Guid userId = Guid.NewGuid();
+
+    private static readonly DeviceState OnlineState = new(DeviceStatus.Online, []);
+
+    private readonly CompatibleDevice lamp = new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Ampoule",
+        Manufacturer = "Lumina",
+        Type = DeviceType.Light,
+        Protocol = DeviceProtocol.Zigbee,
+        IsActive = true
+    };
+
+    //
+    //  Constructor
+    //
+
+    public DeviceServiceTests()
+    {
+        this.protocol.Setup(p => p.Supports(It.IsAny<DeviceProtocol>())).Returns(true);
+        this.protocol
+            .Setup(p => p.ConnectAsync(It.IsAny<Device>(), It.IsAny<CompatibleDevice>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OnlineState);
+        this.protocol
+            .Setup(p => p.GetStateAsync(It.IsAny<Device>(), It.IsAny<CompatibleDevice>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OnlineState);
+        this.deviceRepository
+            .Setup(r => r.GetCatalogEntryAsync(this.lamp.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(this.lamp);
+
+        this.deviceService = new DeviceService(
+            this.deviceRepository.Object,
+            this.householdRepository.Object,
+            this.roomRepository.Object,
+            [this.protocol.Object]);
+    }
+
+    //
+    //  Methods — APP-02
+    //
+
+    [Fact]
+    public async Task ConnectDevice_WhenCallerIsMember_ShouldThrowForbidden()
+    {
+        this.SetupRole(HouseholdRole.Member);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => this.ConnectAsync("Lampe"));
+
+        this.VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task ConnectDevice_WhenCallerIsNotMember_ShouldThrowNotFound()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => this.ConnectAsync("Lampe"));
+
+        this.VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task ConnectDevice_WhenNameTaken_ShouldThrowConflict()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        this.deviceRepository
+            .Setup(r => r.ExistsByNameAsync(this.householdId, "Lampe", null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        await Assert.ThrowsAsync<ConflictException>(() => this.ConnectAsync(" Lampe "));
+
+        this.VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task ConnectDevice_WhenRoomFromAnotherHousehold_ShouldThrowNotFound()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.ConnectAsync("Lampe", roomId: Guid.NewGuid()));
+
+        this.VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task ConnectDevice_WhenCatalogEntryInactive_ShouldThrowConflict()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        this.lamp.IsActive = false;
+
+        await Assert.ThrowsAsync<ConflictException>(() => this.ConnectAsync("Lampe"));
+
+        this.VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task ConnectDevice_AsAdmin_ShouldPairThenSaveWithState()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+
+        DeviceWithState result = await this.ConnectAsync("  Lampe  ", "  ");
+
+        Assert.Equal("Lampe", result.Details.Device.Name);
+        Assert.Null(result.Details.Device.Description);
+        Assert.Equal(this.householdId, result.Details.Device.HouseholdId);
+        Assert.Equal(DeviceStatus.Online, result.State.Status);
+        this.protocol.Verify(
+            p => p.ConnectAsync(It.IsAny<Device>(), this.lamp, It.IsAny<CancellationToken>()),
+            Times.Once);
+        this.deviceRepository.Verify(
+            r => r.AddAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    //
+    //  Methods — APP-03
+    //
+
+    [Fact]
+    public async Task GetDevices_AsMember_ShouldReturnDevicesWithProtocolState()
+    {
+        this.SetupRole(HouseholdRole.Member);
+        DeviceDetails details = this.Details("Lampe");
+        this.deviceRepository
+            .Setup(r => r.GetDetailsByHouseholdAsync(this.householdId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([details]);
+
+        List<DeviceWithState> devices = await this.deviceService.GetDevicesAsync(
+            this.userId,
+            this.householdId);
+
+        DeviceWithState device = Assert.Single(devices);
+        Assert.Same(details, device.Details);
+        Assert.Same(OnlineState, device.State);
+    }
+
+    //
+    //  Methods — APP-05 / APP-06
+    //
+
+    [Fact]
+    public async Task UpdateDevice_WhenCallerIsMember_ShouldThrowForbidden()
+    {
+        this.SetupRole(HouseholdRole.Member);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            this.deviceService.UpdateDeviceAsync(
+                this.userId, this.householdId, Guid.NewGuid(), "Lampe", null, null));
+
+        this.deviceRepository.Verify(
+            r => r.UpdateAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateDevice_AsAdmin_ShouldSaveNameDescriptionAndRoom()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        DeviceDetails details = this.SetupDevice("Lampe");
+        var room = new Room { Id = Guid.NewGuid(), HouseholdId = this.householdId, Name = "Salon" };
+        this.roomRepository
+            .Setup(r => r.GetByIdAsync(this.householdId, room.Id))
+            .ReturnsAsync(room);
+
+        DeviceWithState result = await this.deviceService.UpdateDeviceAsync(
+            this.userId, this.householdId, details.Device.Id, "Lampe du salon", " Au plafond ", room.Id);
+
+        Assert.Equal("Lampe du salon", result.Details.Device.Name);
+        Assert.Equal("Au plafond", result.Details.Device.Description);
+        Assert.Equal(room.Id, result.Details.Device.RoomId);
+        Assert.Equal("Salon", result.Details.RoomName);
+        this.deviceRepository.Verify(
+            r => r.UpdateAsync(details.Device, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteDevice_WhenDeviceInAnotherHousehold_ShouldThrowNotFound()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.deviceService.DeleteDeviceAsync(this.userId, this.householdId, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task DeleteDevice_AsAdmin_ShouldDisconnectThenDelete()
+    {
+        this.SetupRole(HouseholdRole.Admin);
+        DeviceDetails details = this.SetupDevice("Lampe");
+
+        await this.deviceService.DeleteDeviceAsync(this.userId, this.householdId, details.Device.Id);
+
+        this.protocol.Verify(
+            p => p.DisconnectAsync(details.Device, It.IsAny<CancellationToken>()),
+            Times.Once);
+        this.deviceRepository.Verify(
+            r => r.DeleteAsync(details.Device, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    //
+    //  Helpers
+    //
+
+    private Task<DeviceWithState> ConnectAsync(
+        string name,
+        string? description = null,
+        Guid? roomId = null)
+    {
+        return this.deviceService.ConnectDeviceAsync(
+            this.userId, this.householdId, this.lamp.Id, name, description, roomId);
+    }
+
+    private void SetupRole(HouseholdRole role)
+    {
+        this.householdRepository
+            .Setup(r => r.GetMemberAsync(this.householdId, this.userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HouseholdMember
+            {
+                HouseholdId = this.householdId,
+                UserId = this.userId,
+                Role = role,
+                JoinedAt = DateTime.UtcNow
+            });
+    }
+
+    private DeviceDetails Details(string name)
+    {
+        return new DeviceDetails
+        {
+            Device = new Device
+            {
+                Id = Guid.NewGuid(),
+                HouseholdId = this.householdId,
+                CompatibleDeviceId = this.lamp.Id,
+                Name = name,
+                CreatedAt = DateTime.UtcNow
+            },
+            Model = this.lamp
+        };
+    }
+
+    private DeviceDetails SetupDevice(string name)
+    {
+        DeviceDetails details = this.Details(name);
+        this.deviceRepository
+            .Setup(r => r.GetDetailsAsync(this.householdId, details.Device.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(details);
+        return details;
+    }
+
+    private void VerifyNothingSaved()
+    {
+        this.deviceRepository.Verify(
+            r => r.AddAsync(It.IsAny<Device>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        this.protocol.Verify(
+            p => p.ConnectAsync(It.IsAny<Device>(), It.IsAny<CompatibleDevice>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+}

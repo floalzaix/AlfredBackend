@@ -22,6 +22,144 @@ namespace backend.dal.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Backend.Models.CompatibleDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Manufacturer")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CompatibleDevices");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000001"),
+                            IsActive = true,
+                            Manufacturer = "Lumina",
+                            Name = "Ampoule connectée blanche",
+                            Protocol = "Zigbee",
+                            Type = "Light"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000002"),
+                            IsActive = true,
+                            Manufacturer = "Lumina",
+                            Name = "Ampoule couleur RGB",
+                            Protocol = "Wifi",
+                            Type = "Light"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000003"),
+                            IsActive = true,
+                            Manufacturer = "Volta",
+                            Name = "Volet roulant motorisé",
+                            Protocol = "ZWave",
+                            Type = "Shutter"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000004"),
+                            IsActive = true,
+                            Manufacturer = "Sensia",
+                            Name = "Capteur température et humidité",
+                            Protocol = "Zigbee",
+                            Type = "Sensor"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000005"),
+                            IsActive = true,
+                            Manufacturer = "Sensia",
+                            Name = "Sonde extérieure température et humidité",
+                            Protocol = "Matter",
+                            Type = "Sensor"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000006"),
+                            IsActive = true,
+                            Manufacturer = "Plugo",
+                            Name = "Prise connectée avec mesure",
+                            Protocol = "Mqtt",
+                            Type = "Plug"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000007"),
+                            IsActive = true,
+                            Manufacturer = "Calora",
+                            Name = "Thermostat intelligent",
+                            Protocol = "Matter",
+                            Type = "Thermostat"
+                        });
+                });
+
+            modelBuilder.Entity("Backend.Models.Device", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CompatibleDeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompatibleDeviceId");
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("HouseholdId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Devices");
+                });
+
             modelBuilder.Entity("Backend.Models.Household", b =>
                 {
                     b.Property<Guid>("Id")
@@ -72,6 +210,28 @@ namespace backend.dal.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("HouseholdMembers");
+                });
+
+            modelBuilder.Entity("Backend.Models.Room", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("Rooms");
                 });
 
             modelBuilder.Entity("Backend.Models.User", b =>
@@ -136,6 +296,26 @@ namespace backend.dal.Migrations
                     b.ToTable("UserTokens");
                 });
 
+            modelBuilder.Entity("Backend.Models.Device", b =>
+                {
+                    b.HasOne("Backend.Models.CompatibleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("CompatibleDeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Models.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Models.Room", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Backend.Models.HouseholdMember", b =>
                 {
                     b.HasOne("Backend.Models.Household", null)
@@ -147,6 +327,15 @@ namespace backend.dal.Migrations
                     b.HasOne("Backend.Models.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Backend.Models.Room", b =>
+                {
+                    b.HasOne("Backend.Models.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

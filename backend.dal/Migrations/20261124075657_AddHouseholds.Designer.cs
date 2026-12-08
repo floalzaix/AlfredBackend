@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace backend.dal.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261208073857_AddInvitationCodeExpiry")]
-    partial class AddInvitationCodeExpiry
+    [Migration("20261124075657_AddHouseholds")]
+    partial class AddHouseholds
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -37,9 +37,6 @@ namespace backend.dal.Migrations
                     b.Property<string>("InvitationCode")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
-
-                    b.Property<DateTime?>("InvitationCodeExpiresAt")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()

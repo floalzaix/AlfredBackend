@@ -96,4 +96,72 @@ public class AuthController(
             email = user.Email
         });
     }
+
+    // AUTH-05: returns the same shape as /auth/me.
+    public async Task<IResult> UpdateUsername(
+        ClaimsPrincipal claimsPrincipal,
+        UpdateUsernameRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+
+        if (userId == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        User user = await this.authService.UpdateUsername(
+            userId,
+            request.Username
+        );
+
+        return Results.Ok(new
+        {
+            id = user.Id,
+            username = user.Username,
+            email = user.Email
+        });
+    }
+
+    // AUTH-06
+    public async Task<IResult> ChangePassword(
+        ClaimsPrincipal claimsPrincipal,
+        ChangePasswordRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+        string? jti = claimsPrincipal.FindFirst("jti")?.Value;
+
+        if (userId == null || jti == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        await this.authService.ChangePassword(
+            userId,
+            jti,
+            request.CurrentPassword,
+            request.NewPassword
+        );
+
+        return Results.NoContent();
+    }
+
+    // AUTH-07
+    public async Task<IResult> DeleteAccount(
+        ClaimsPrincipal claimsPrincipal,
+        DeleteAccountRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+
+        if (userId == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        await this.authService.DeleteAccount(userId, request.Password);
+
+        return Results.NoContent();
+    }
 }
