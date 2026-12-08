@@ -38,4 +38,27 @@ public interface IHouseholdService
         string invitationCode,
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<string> RegenerateInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

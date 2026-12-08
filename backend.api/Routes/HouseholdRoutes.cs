@@ -106,6 +106,82 @@ public static class HouseholdRoutes
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        households.MapPost(
+            "/{householdId:guid}/invitation-code/regenerate",
+            async (
+                Guid householdId,
+                HouseholdController controller,
+                ClaimsPrincipal user,
+                CancellationToken cancellationToken) =>
+                    await controller.RegenerateInvitationCode(
+                        householdId,
+                        user,
+                        cancellationToken))
+            .WithName("RegenerateHouseholdInvitationCode")
+            .Produces<InvitationCodeResponseDTO>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        households.MapDelete("/{householdId:guid}/invitation-code", async (
+            Guid householdId,
+            HouseholdController controller,
+            ClaimsPrincipal user,
+            CancellationToken cancellationToken) =>
+                await controller.RevokeInvitationCode(
+                    householdId,
+                    user,
+                    cancellationToken))
+            .WithName("RevokeHouseholdInvitationCode")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        households.MapPut(
+            "/{householdId:guid}/members/{targetUserId:guid}/role",
+            async (
+                Guid householdId,
+                Guid targetUserId,
+                ChangeMemberRoleRequestDTO request,
+                HouseholdController controller,
+                ClaimsPrincipal user,
+                CancellationToken cancellationToken) =>
+                    await controller.ChangeMemberRole(
+                        householdId,
+                        targetUserId,
+                        request,
+                        user,
+                        cancellationToken))
+            .WithName("ChangeHouseholdMemberRole")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        households.MapDelete(
+            "/{householdId:guid}/members/{targetUserId:guid}",
+            async (
+                Guid householdId,
+                Guid targetUserId,
+                HouseholdController controller,
+                ClaimsPrincipal user,
+                CancellationToken cancellationToken) =>
+                    await controller.RemoveMember(
+                        householdId,
+                        targetUserId,
+                        user,
+                        cancellationToken))
+            .WithName("RemoveHouseholdMember")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         // Redeem a code for the authenticated user.
         households.MapPost("/memberships", async (
             HouseholdController controller,

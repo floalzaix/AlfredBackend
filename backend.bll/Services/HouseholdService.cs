@@ -204,4 +204,71 @@ public class HouseholdService(
 
         return householdId.Value;
     }
+
+    public Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default)
+    {
+        return householdRepository.ChangeMemberRoleAsync(
+            householdId,
+            actorUserId,
+            targetUserId,
+            role,
+            cancellationToken);
+    }
+
+    public Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return householdRepository.RemoveMemberAsync(
+            householdId,
+            actorUserId,
+            targetUserId,
+            cancellationToken);
+    }
+
+    public async Task<string> RegenerateInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            var code = RandomNumberGenerator.GetString(
+                InvitationAlphabet,
+                16);
+
+            try
+            {
+                await householdRepository.ReplaceInvitationCodeAsync(
+                    householdId,
+                    userId,
+                    code,
+                    cancellationToken);
+                return code;
+            }
+            catch (ConflictException)
+            {
+                // Unique index collision on InvitationCode: retry.
+            }
+        }
+    }
+
+    public Task RevokeInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return householdRepository.ReplaceInvitationCodeAsync(
+            householdId,
+            userId,
+            null,
+            cancellationToken);
+    }
 }

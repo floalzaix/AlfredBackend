@@ -11,6 +11,8 @@ using Backend.BLL.Interfaces;
 
 using System.Security.Claims;
 
+using Models = Backend.Models;
+
 namespace Backend.API.Controllers;
 
 //
@@ -122,10 +124,98 @@ public class HouseholdController(IHouseholdService householdService)
 
         var response = members.Select(member =>
             new HouseholdMemberResponseDTO(
+                member.UserId,
                 member.Username,
                 member.Role.ToString()));
 
         return Results.Ok(response);
+    }
+
+    public async Task<IResult> ChangeMemberRole(
+        Guid householdId,
+        Guid targetUserId,
+        ChangeMemberRoleRequestDTO request,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(user, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        if (!Enum.TryParse<Models.HouseholdRole>(
+                request.Role,
+                ignoreCase: true,
+                out var role)
+            || (request.Role != "Admin" && request.Role != "Member"))
+        {
+            return Results.BadRequest();
+        }
+
+        await householdService.ChangeMemberRoleAsync(
+            householdId,
+            userId,
+            targetUserId,
+            role,
+            cancellationToken);
+
+        return Results.NoContent();
+    }
+
+    public async Task<IResult> RemoveMember(
+        Guid householdId,
+        Guid targetUserId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(user, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        await householdService.RemoveMemberAsync(
+            householdId,
+            userId,
+            targetUserId,
+            cancellationToken);
+
+        return Results.NoContent();
+    }
+
+    public async Task<IResult> RegenerateInvitationCode(
+        Guid householdId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(user, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        var code = await householdService.RegenerateInvitationCodeAsync(
+            householdId,
+            userId,
+            cancellationToken);
+
+        return Results.Ok(new InvitationCodeResponseDTO(code));
+    }
+
+    public async Task<IResult> RevokeInvitationCode(
+        Guid householdId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(user, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        await householdService.RevokeInvitationCodeAsync(
+            householdId,
+            userId,
+            cancellationToken);
+
+        return Results.NoContent();
     }
 
     public async Task<IResult> GenerateInvitationCode(

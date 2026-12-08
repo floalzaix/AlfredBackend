@@ -68,4 +68,27 @@ public interface IHouseholdRepository
         string code,
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces or clears the invitation code (admin only).
+    /// Pass null to revoke.
+    /// </summary>
+    Task ReplaceInvitationCodeAsync(
+        Guid householdId,
+        Guid actorUserId,
+        string? code,
+        CancellationToken cancellationToken = default);
 }

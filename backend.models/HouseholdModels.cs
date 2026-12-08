@@ -66,6 +66,7 @@ public record HouseholdListItem(
     HouseholdRole Role);
 
 public record HouseholdMemberInfo(
+    Guid UserId,
     string Username,
     HouseholdRole Role);
 

@@ -142,6 +142,7 @@ public class HouseholdRepository(
             .OrderBy(row => row.user.Username)
             .ThenBy(row => row.user.Id)
             .Select(row => new HouseholdMemberInfo(
+                row.membership.UserId,
                 row.user.Username,
                 row.membership.Role))
             .ToArrayAsync(cancellationToken);
@@ -255,5 +256,149 @@ public class HouseholdRepository(
 
         await transaction.CommitAsync(cancellationToken);
         return householdId;
+    }
+
+    public async Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(
+            m => m.HouseholdId == householdId && m.UserId == targetUserId,
+            cancellationToken)
+            ?? throw new NotFoundException("Membre introuvable.");
+
+        if (member.Role == HouseholdRole.Admin
+            && role == HouseholdRole.Member
+            && await db.HouseholdMembers.CountAsync(
+                m => m.HouseholdId == householdId
+                    && m.Role == HouseholdRole.Admin,
+                cancellationToken) <= 1)
+        {
+            throw new ConflictException(
+                "Le dernier administrateur ne peut pas être rétrogradé.");
+        }
+
+        member.Role = role;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        if (actorUserId == targetUserId)
+        {
+            throw new ConflictException(
+                "Vous ne pouvez pas vous retirer par cette action.");
+        }
+
+        var member = await db.HouseholdMembers.SingleOrDefaultAsync(
+            m => m.HouseholdId == householdId && m.UserId == targetUserId,
+            cancellationToken)
+            ?? throw new NotFoundException("Membre introuvable.");
+
+        if (member.Role == HouseholdRole.Admin
+            && await db.HouseholdMembers.CountAsync(
+                m => m.HouseholdId == householdId
+                    && m.Role == HouseholdRole.Admin,
+                cancellationToken) <= 1)
+        {
+            throw new ConflictException(
+                "Le dernier administrateur ne peut pas être retiré.");
+        }
+
+        db.HouseholdMembers.Remove(member);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task ReplaceInvitationCodeAsync(
+        Guid householdId,
+        Guid actorUserId,
+        string? code,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await this.LockAndRequireAdminAsync(
+            householdId,
+            actorUserId,
+            cancellationToken);
+
+        var household = await db.Households.SingleAsync(
+            h => h.Id == householdId,
+            cancellationToken);
+
+        household.InvitationCode = code;
+        household.InvitationCodeExpiresAt = code is null
+            ? null
+            : DateTime.UtcNow.AddHours(24);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "IX_Households_InvitationCode"
+            })
+        {
+            throw new ConflictException(
+                "Impossible de générer un code d’invitation unique.");
+        }
+    }
+
+    private async Task LockAndRequireAdminAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var locked = await db.Households
+            .Where(h => h.Id == householdId)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(h => h.Name, h => h.Name),
+                cancellationToken);
+
+        if (locked == 0)
+        {
+            throw new NotFoundException("Foyer introuvable.");
+        }
+
+        var role = await db.HouseholdMembers
+            .Where(m => m.HouseholdId == householdId && m.UserId == userId)
+            .Select(m => (HouseholdRole?)m.Role)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (role != HouseholdRole.Admin)
+        {
+            throw new ForbiddenException(
+                "Seul un administrateur peut gérer le foyer.");
+        }
     }
 }

@@ -45,8 +45,18 @@ public sealed record HouseholdListItemResponseDTO(
     string Role);
 
 public sealed record HouseholdMemberResponseDTO(
+    Guid UserId,
     string Username,
     string Role);
+
+public sealed class ChangeMemberRoleRequestDTO
+{
+    [Required(ErrorMessage = "Le rôle est requis.")]
+    [RegularExpression(
+        "^(Admin|Member)$",
+        ErrorMessage = "Le rôle doit être Admin ou Member.")]
+    public string Role { get; init; } = string.Empty;
+}
 
 public sealed record InvitationCodeResponseDTO(string InvitationCode);
 
