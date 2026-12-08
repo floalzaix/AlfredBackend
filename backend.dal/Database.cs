@@ -51,6 +51,7 @@ public class AppDbContext(
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Routine> Routines => Set<Routine>();
     public DbSet<RoutineRun> RoutineRuns => Set<RoutineRun>();
+    public DbSet<Scene> Scenes => Set<Scene>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
 
     // YOURS
@@ -239,6 +240,37 @@ public class AppDbContext(
             // ROU-03 / ROU-08: per-action results, stored as JSON.
             run.OwnsMany(r => r.Results, results => results.ToJson());
             run.HasIndex(r => new { r.RoutineId, r.StartedAt });
+        });
+
+        // ROU-10: lights arranged in a line or a grid, one pattern.
+        modelBuilder.Entity<Scene>(scene =>
+        {
+            scene.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            scene.Property(s => s.Layout).HasConversion<string>().HasMaxLength(8);
+            scene.Property(s => s.Effect).HasConversion<string>().HasMaxLength(16);
+            scene.Property(s => s.Direction).HasConversion<string>().HasMaxLength(16);
+            scene.Property(s => s.PrimaryColor).HasMaxLength(7).IsRequired();
+            scene.Property(s => s.SecondaryColor).HasMaxLength(7).IsRequired();
+            scene.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(s => s.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            scene.HasMany(s => s.Devices)
+                .WithOne()
+                .HasForeignKey(d => d.SceneId)
+                .OnDelete(DeleteBehavior.Cascade);
+            scene.HasIndex(s => s.HouseholdId);
+        });
+
+        modelBuilder.Entity<SceneDevice>(sceneDevice =>
+        {
+            sceneDevice.ToTable("SceneDevices");
+            // APP-06: deleting a light removes it from its scenes.
+            sceneDevice.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(d => d.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            sceneDevice.HasIndex(d => new { d.SceneId, d.DeviceId }).IsUnique();
         });
     }
 
