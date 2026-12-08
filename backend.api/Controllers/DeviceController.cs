@@ -224,7 +224,7 @@ public class DeviceController(
     //  Helpers
     //
 
-    private static CompatibleDeviceResponseDTO ToResponse(CompatibleDevice model)
+    internal static CompatibleDeviceResponseDTO ToResponse(CompatibleDevice model)
     {
         return new CompatibleDeviceResponseDTO(
             model.Id,
@@ -235,7 +235,8 @@ public class DeviceController(
             model.SupportsColor);
     }
 
-    private static DeviceResponseDTO ToResponse(DeviceWithState device)
+    // Also used by the read-only maintenance view (SUP-02).
+    internal static DeviceResponseDTO ToResponse(DeviceWithState device)
     {
         Device entity = device.Details.Device;
 

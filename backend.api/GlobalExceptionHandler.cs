@@ -13,6 +13,8 @@
 
 namespace Backend.API;
 
+using Backend.BLL.Interfaces;
+using Backend.Models;
 using Backend.Models.Exceptions;
 
 using Microsoft.AspNetCore.Diagnostics;
@@ -77,6 +79,17 @@ public class GlobalExceptionHandler(
         }
 
         _logger.LogError(exception, "Unhandled exception");
+
+        // SUP-04: unexpected errors show up in the supervision logs.
+        ISupervisionLogger? supervision = httpContext.RequestServices.GetService<ISupervisionLogger>();
+        if (supervision is not null)
+        {
+            await supervision.LogAsync(
+                SupervisionLogType.System,
+                SupervisionLogLevel.Error,
+                $"Erreur inattendue sur {httpContext.Request.Method} {httpContext.Request.Path} : {exception.GetType().Name}",
+                cancellationToken: CancellationToken.None);
+        }
 
         httpContext.Response.StatusCode =
             StatusCodes.Status500InternalServerError;

@@ -26,6 +26,7 @@ using Backend.BLL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,9 +46,14 @@ namespace Backend.BLL.Services;
 public class MqttDeviceProtocol(
     IOptions<MqttConfig> mqttConfig,
     ILogger<MqttDeviceProtocol> logger,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    // SUP-04: broker lost / back in the supervision logs (optional in tests).
+    IServiceScopeFactory? scopeFactory = null
 ) : BackgroundService, IDeviceProtocol
 {
+    // Last known broker state, so only changes are logged (not every retry).
+    private bool? brokerReachable;
+
     //
     //  Properties
     //
@@ -271,6 +277,7 @@ public class MqttDeviceProtocol(
                         this.config.Host,
                         this.config.Port,
                         filter);
+                    await this.ReportBrokerStateAsync(true, null, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -284,6 +291,7 @@ public class MqttDeviceProtocol(
                         this.config.Port,
                         ex.Message,
                         delay.TotalSeconds);
+                    await this.ReportBrokerStateAsync(false, ex.Message, stoppingToken);
                 }
             }
 
@@ -312,6 +320,33 @@ public class MqttDeviceProtocol(
     //
     //  Helpers
     //
+
+    // SUP-04: one log when the broker is lost, one when it is back.
+    private async Task ReportBrokerStateAsync(bool reachable, string? error, CancellationToken cancellationToken)
+    {
+        if (this.brokerReachable == reachable || scopeFactory is null)
+        {
+            this.brokerReachable = reachable;
+            return;
+        }
+
+        bool firstSuccess = this.brokerReachable is null && reachable;
+        this.brokerReachable = reachable;
+        if (firstSuccess)
+        {
+            return;
+        }
+
+        using IServiceScope scope = scopeFactory.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ISupervisionLogger>().LogAsync(
+            SupervisionLogType.System,
+            reachable ? SupervisionLogLevel.Info : SupervisionLogLevel.Warning,
+            reachable
+                ? $"Serveur MQTT {this.config.Host}:{this.config.Port} de nouveau joignable."
+                : $"Serveur MQTT {this.config.Host}:{this.config.Port} injoignable : {error}",
+            cancellationToken: cancellationToken);
+    }
+
 
     // JSON object of values -> readings; null when the payload is invalid.
     private static IReadOnlyList<DeviceReading>? ParseState(string payload)

@@ -56,6 +56,12 @@ public sealed class RoutineSchedulerBackgroundService(
             {
                 // One failing tick must not stop the scheduler.
                 logger.LogError(exception, "Routine scheduler tick failed.");
+                using IServiceScope scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<ISupervisionLogger>().LogAsync(
+                    Backend.Models.SupervisionLogType.System,
+                    Backend.Models.SupervisionLogLevel.Error,
+                    $"Échec du planificateur de routines : {exception.Message}",
+                    cancellationToken: CancellationToken.None);
             }
         }
     }

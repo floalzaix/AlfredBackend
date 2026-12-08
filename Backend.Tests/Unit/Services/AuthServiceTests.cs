@@ -13,6 +13,7 @@
 namespace Backend.Tests.Unit.Services;
 
 using Backend.BLL;
+using Backend.BLL.Interfaces;
 using Backend.BLL.Services;
 using Backend.DAL.Interfaces;
 using Backend.Models;
@@ -41,6 +42,7 @@ public class AuthServiceTests
 
     private readonly Mock<IAuthRepo> authRepo = new();
     private readonly Mock<IPasswordHasher<User>> passwordHasher = new();
+    private readonly Mock<ISupervisionLogger> supervisionLogger = new();
     private readonly AuthService authService;
 
     //
@@ -60,7 +62,8 @@ public class AuthServiceTests
         this.authService = new AuthService(
             this.passwordHasher.Object,
             this.authRepo.Object,
-            jwtOptions
+            jwtOptions,
+            this.supervisionLogger.Object
         );
     }
 
@@ -507,5 +510,50 @@ public class AuthServiceTests
         this.passwordHasher
             .Setup(h => h.VerifyHashedPassword(user, "hashed", password))
             .Returns(result);
+    }
+
+    //
+    //  Methods — SUP-03 / SUP-04
+    //
+
+    [Fact]
+    public async Task Login_WhenAccountSuspended_ShouldThrowForbiddenAndLog()
+    {
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = "spammer",
+            Email = "spam@example.com",
+            PasswordHash = "hashed",
+            Role = "User",
+            IsSuspended = true
+        };
+        this.authRepo.Setup(r => r.GetUserByEmail(user.Email)).ReturnsAsync(user);
+        this.passwordHasher
+            .Setup(h => h.VerifyHashedPassword(user, "hashed", "Password1!"))
+            .Returns(PasswordVerificationResult.Success);
+
+        ForbiddenException ex = await Assert.ThrowsAsync<ForbiddenException>(
+            () => this.authService.Login(user.Email, "Password1!"));
+
+        Assert.Contains("suspendu", ex.Message);
+        this.authRepo.Verify(r => r.CreateUserToken(It.IsAny<UserToken>()), Times.Never);
+        this.supervisionLogger.Verify(s => s.LogAsync(
+            SupervisionLogType.Security, SupervisionLogLevel.Warning, It.IsAny<string>(),
+            user.Id, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Login_WithWrongPassword_ShouldLogASecurityWarning()
+    {
+        this.authRepo.Setup(r => r.GetUserByEmail("ghost@example.com")).ReturnsAsync((User?)null);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => this.authService.Login("ghost@example.com", "Password1!"));
+
+        this.supervisionLogger.Verify(s => s.LogAsync(
+            SupervisionLogType.Security, SupervisionLogLevel.Warning,
+            It.Is<string>(m => m.Contains("ghost@example.com")), null, null, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

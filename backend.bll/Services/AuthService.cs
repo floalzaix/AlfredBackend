@@ -37,7 +37,8 @@ using System.Security.Claims;
 public class AuthService(
     IPasswordHasher<User> passwordHasher,
     IAuthRepo userRepository,
-    IOptions<JwtConfig> jwtConfig
+    IOptions<JwtConfig> jwtConfig,
+    ISupervisionLogger supervisionLogger
 ) : IAuthService
 {
     //
@@ -78,6 +79,9 @@ public class AuthService(
         user.PasswordHash = passwordHasher.HashPassword(user, password);
 
         await this.userRepository.CreateUser(user);
+        await supervisionLogger.LogAsync(
+            SupervisionLogType.Account, SupervisionLogLevel.Info,
+            $"Nouveau compte « {user.Username} ».", userId: user.Id);
 
         return await this.generateToken(user);
     }
@@ -95,10 +99,28 @@ public class AuthService(
 
         if (!isPasswordValid)
         {
+            await supervisionLogger.LogAsync(
+                SupervisionLogType.Security, SupervisionLogLevel.Warning,
+                $"Échec de connexion pour « {email} ».", userId: user?.Id);
             throw new UnauthorizedException("Mot de passe invalide.");
         }
 
-        return (user!.Id, await this.generateToken(user));
+        // SUP-03: checked after the password, so the suspension is only
+        // revealed to the account owner.
+        if (user!.IsSuspended)
+        {
+            await supervisionLogger.LogAsync(
+                SupervisionLogType.Security, SupervisionLogLevel.Warning,
+                $"Tentative de connexion du compte suspendu « {user.Username} ».", userId: user.Id);
+            throw new ForbiddenException(
+                "Ce compte est suspendu. Contactez l'administrateur de la plateforme.");
+        }
+
+        await supervisionLogger.LogAsync(
+            SupervisionLogType.Security, SupervisionLogLevel.Info,
+            $"Connexion de « {user.Username} ».", userId: user.Id);
+
+        return (user.Id, await this.generateToken(user));
     }
 
     private async Task<string> generateToken(User user)
@@ -249,6 +271,9 @@ public class AuthService(
         }
 
         await this.userRepository.DeleteUser(user);
+        await supervisionLogger.LogAsync(
+            SupervisionLogType.Account, SupervisionLogLevel.Info,
+            $"Compte « {user.Username} » supprimé par son propriétaire.", userId: user.Id);
     }
 
     //
