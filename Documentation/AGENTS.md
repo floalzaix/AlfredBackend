@@ -238,8 +238,8 @@ Use the shared exception hierarchy and the global handler.
 
 | Piece | Location | Role |
 | --- | --- | --- |
-| `AppException` (+ subtypes) | `Backend.Models/Exceptions/` | Expected errors with `StatusCode` + `Title` |
-| `GlobalExceptionHandler` | `Backend.API/GlobalExceptionHandler.cs` | Maps exceptions → ProblemDetails JSON |
+| `AppException` (+ subtypes) | `backend.models/Exceptions/` | Expected errors with `StatusCode` + `Title` |
+| `GlobalExceptionHandler` | `backend.api/GlobalExceptionHandler.cs` | Maps exceptions → ProblemDetails JSON |
 | Registration | `AddExceptionHandler` + `AddProblemDetails` in API DI; `app.UseExceptionHandler()` early in `Program.cs` | Wires the pipeline |
 
 Existing subtypes:
@@ -250,7 +250,7 @@ Existing subtypes:
 | `NotFoundException` | 404 | Resource does not exist |
 | `ConflictException` | 409 | Duplicate / state conflict |
 
-Add a new subtype under `Backend.Models/Exceptions/` only when none of
+Add a new subtype under `backend.models/Exceptions/` only when none of
 the above fits (keep the HTTP status in the constructor, as integers —
 Models must not reference ASP.NET).
 
@@ -339,10 +339,10 @@ Copy and track:
 Feature: <Name>
 
 [ ] 1. Model(s) in Backend.Models
-[ ] 2. Repository interface in Backend.DAL/Interfaces (if persistence)
-[ ] 3. Repository class in Backend.DAL/Repositories (if persistence)
+[ ] 2. Repository interface in backend.dal/Interfaces (if persistence)
+[ ] 3. Repository class in backend.dal/Repositories (if persistence)
 [ ] 4. Register entity on AppDbContext + constraints (if persistence)
-[ ] 5. Register repository in Backend.DAL/DependencyInjection.cs
+[ ] 5. Register repository in backend.dal/DependencyInjection.cs
 [ ] 6. EF migration (if persistence)
 [ ] 7. Service interface in Backend.BLL/Interfaces
        (async I/O methods take CancellationToken)
@@ -370,11 +370,11 @@ Feature: <Name>
 
 ### Step details
 
-#### 1. Models — `Backend.Models/<Feature>Models.cs`
+#### 1. Models — `backend.models/<Feature>Models.cs`
 
 - Properties only (no business logic, no EF attributes unless required later)
 - Shared across layers intentionally (avoid duplicating the same type per layer)
-- Shared exceptions live in `Backend.Models/Exceptions/` (do not put
+- Shared exceptions live in `backend.models/Exceptions/` (do not put
   feature-specific HTTP mapping in Models)
 
 #### 2–6. Persistence — `Backend.DAL` (when needed)
@@ -513,10 +513,10 @@ Each project that needs settings should own a typed config class.
 
 ### Steps
 
-1. **Create** `<Layer>Config.cs` in that project (example: `Backend.DAL/DALConfig.cs`)
+1. **Create** `<Layer>Config.cs` in that project (example: `backend.dal/DALConfig.cs`)
 2. **Annotate** properties with DataAnnotations (`[Required]`, …) so bad/missing
    values fail fast at startup
-3. **Add** the matching JSON section in `Backend.API/appsettings.json` and the
+3. **Add** the matching JSON section in `backend.api/appsettings.json` and the
    environment overlays:
    - `appsettings.Development.json` → local / dev values
    - `appsettings.Production.json` → production values (fake placeholders in
@@ -599,7 +599,7 @@ Production key must be distinct from local. See `commands.md` /
 
 ### Dev database (Docker)
 
-Use `Backend.DAL/Dockerfile` for local PostgreSQL (**dev only** —
+Use `backend.dal/Dockerfile` for local PostgreSQL (**dev only** —
 password is tracked in git). Build/run commands: see `commands.md`.
 
 Default settings: host `localhost`, port `4040`, database `alfred_db`

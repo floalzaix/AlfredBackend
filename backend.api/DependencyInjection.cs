@@ -69,6 +69,7 @@ public static class DependencyInjection
 
         services.AddScoped<ExampleController>();
         services.AddScoped<AuthController>();
+        services.AddScoped<RoomController>();
         services.AddScoped<HouseholdController>();
 
         //
