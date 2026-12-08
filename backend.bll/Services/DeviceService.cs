@@ -39,7 +39,9 @@ public class DeviceService(
     IHouseholdRepository householdRepository,
     IRoomRepository roomRepository,
     IEnumerable<IDeviceProtocol> protocols,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    // SUP-04; optional so unit tests can omit it.
+    ISupervisionLogger? supervisionLogger = null
 ) : IDeviceService
 {
     public async Task<SensorHistory> GetSensorHistoryAsync(Guid userId, Guid householdId, Guid deviceId,
@@ -263,6 +265,10 @@ public class DeviceService(
             .ConnectAsync(device, model, cancellationToken);
 
         await deviceRepository.AddAsync(device, cancellationToken);
+        await (supervisionLogger?.LogAsync(
+            SupervisionLogType.Device, SupervisionLogLevel.Info,
+            $"Appareil « {device.Name} » ({model.Name}, {model.Protocol}) connecté.",
+            userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         if (model.Type == DeviceType.Sensor)
             await deviceRepository.SaveSensorReadingsAsync(device.Id, state.Readings, cancellationToken);
@@ -424,6 +430,10 @@ public class DeviceService(
         await this.ProtocolFor(details.Model)
             .DisconnectAsync(details.Device, cancellationToken);
         await deviceRepository.DeleteAsync(details.Device, cancellationToken);
+        await (supervisionLogger?.LogAsync(
+            SupervisionLogType.Device, SupervisionLogLevel.Info,
+            $"Appareil « {details.Device.Name} » supprimé du foyer.",
+            userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     //

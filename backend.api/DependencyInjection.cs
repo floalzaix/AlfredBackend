@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<DeviceController>();
         services.AddScoped<RoutineController>();
         services.AddScoped<SceneController>();
+        services.AddScoped<AdminController>();
 
         //
         //  Authorization registry

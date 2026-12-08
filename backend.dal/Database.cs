@@ -52,6 +52,7 @@ public class AppDbContext(
     public DbSet<Routine> Routines => Set<Routine>();
     public DbSet<RoutineRun> RoutineRuns => Set<RoutineRun>();
     public DbSet<Scene> Scenes => Set<Scene>();
+    public DbSet<SupervisionLog> SupervisionLogs => Set<SupervisionLog>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
 
     // YOURS
@@ -88,6 +89,7 @@ public class AppDbContext(
             user.Property(u => u.Email).HasMaxLength(256);
             user.Property(u => u.PasswordHash).HasMaxLength(512);
             user.Property(u => u.Role).HasMaxLength(32);
+            user.Property(u => u.SuspensionReason).HasMaxLength(500);
         });
 
         modelBuilder.Entity<UserToken>(userToken =>
@@ -271,6 +273,16 @@ public class AppDbContext(
                 .HasForeignKey(d => d.DeviceId)
                 .OnDelete(DeleteBehavior.Cascade);
             sceneDevice.HasIndex(d => new { d.SceneId, d.DeviceId }).IsUnique();
+        });
+
+        // SUP-04: supervision logs, filtered by date / type / level.
+        modelBuilder.Entity<SupervisionLog>(log =>
+        {
+            log.Property(l => l.Type).HasConversion<string>().HasMaxLength(16);
+            log.Property(l => l.Level).HasConversion<string>().HasMaxLength(16);
+            log.Property(l => l.Message).HasMaxLength(1000).IsRequired();
+            log.HasIndex(l => l.OccurredAt);
+            log.HasIndex(l => new { l.Type, l.OccurredAt });
         });
     }
 

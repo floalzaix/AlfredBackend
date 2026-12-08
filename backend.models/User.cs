@@ -33,6 +33,13 @@ public class User
 
     [Required]
     public string Role { get; set; } = string.Empty;
+
+    // SUP-03: a suspended account cannot log in; its tokens are revoked.
+    public bool IsSuspended { get; set; }
+
+    public DateTime? SuspendedAt { get; set; }
+
+    public string? SuspensionReason { get; set; }
 }
 
 /**

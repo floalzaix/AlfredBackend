@@ -37,7 +37,9 @@ public class RoutineService(
     IDeviceRepository deviceRepository,
     IDeviceService deviceService,
     TimeProvider timeProvider,
-    IOptions<RoutineConfig> routineConfig
+    IOptions<RoutineConfig> routineConfig,
+    // SUP-04; optional so unit tests can omit it.
+    ISupervisionLogger? supervisionLogger = null
 ) : IRoutineService
 {
     //
@@ -343,6 +345,22 @@ public class RoutineService(
         }
 
         await routineRepository.AddRunAsync(run, cancellationToken);
+
+        // SUP-04: failed actions are worth a look; unmet conditions are normal.
+        if (run.Status is RoutineRunStatus.Failure or RoutineRunStatus.PartialFailure
+            && supervisionLogger is not null)
+        {
+            string failures = string.Join(" ; ", run.Results
+                .Where(result => !result.Success)
+                .Select(result => $"{result.DeviceName} : {result.Message}"));
+            await supervisionLogger.LogAsync(
+                SupervisionLogType.Routine,
+                run.Status == RoutineRunStatus.Failure ? SupervisionLogLevel.Error : SupervisionLogLevel.Warning,
+                $"Routine « {routine.Name} » ({run.Origin}) : {run.Message ?? failures}",
+                userId,
+                routine.HouseholdId,
+                cancellationToken);
+        }
         return run;
     }
 
