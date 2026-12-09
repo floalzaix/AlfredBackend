@@ -49,6 +49,10 @@ public class AppDbContext(
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<CompatibleDevice> CompatibleDevices => Set<CompatibleDevice>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<Routine> Routines => Set<Routine>();
+    public DbSet<RoutineRun> RoutineRuns => Set<RoutineRun>();
+    public DbSet<Scene> Scenes => Set<Scene>();
+    public DbSet<SupervisionLog> SupervisionLogs => Set<SupervisionLog>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
 
     // YOURS
@@ -85,6 +89,7 @@ public class AppDbContext(
             user.Property(u => u.Email).HasMaxLength(256);
             user.Property(u => u.PasswordHash).HasMaxLength(512);
             user.Property(u => u.Role).HasMaxLength(32);
+            user.Property(u => u.SuspensionReason).HasMaxLength(500);
         });
 
         modelBuilder.Entity<UserToken>(userToken =>
@@ -171,6 +176,113 @@ public class AppDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
             // One device name per household.
             device.HasIndex(d => new { d.HouseholdId, d.Name }).IsUnique();
+        });
+
+        // ROU stories: "When <trigger>, if <conditions>, then <actions>".
+        modelBuilder.Entity<Routine>(routine =>
+        {
+            routine.Property(r => r.Name).HasMaxLength(100).IsRequired();
+            routine.Property(r => r.TriggerType).HasConversion<string>().HasMaxLength(16);
+            routine.Property(r => r.TriggerReadingKey).HasMaxLength(32);
+            routine.Property(r => r.TriggerOperator).HasConversion<string>().HasMaxLength(8);
+            routine.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(r => r.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // A deleted trigger device disables the trigger, not the routine.
+            routine.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(r => r.TriggerDeviceId)
+                .OnDelete(DeleteBehavior.SetNull);
+            routine.HasMany(r => r.Conditions)
+                .WithOne()
+                .HasForeignKey(c => c.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            routine.HasMany(r => r.Actions)
+                .WithOne()
+                .HasForeignKey(a => a.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            routine.HasIndex(r => r.HouseholdId);
+        });
+
+        modelBuilder.Entity<RoutineCondition>(condition =>
+        {
+            condition.ToTable("RoutineConditions");
+            condition.Property(c => c.Type).HasConversion<string>().HasMaxLength(16);
+            condition.Property(c => c.ReadingKey).HasMaxLength(32);
+            condition.Property(c => c.Operator).HasConversion<string>().HasMaxLength(8);
+            condition.Property(c => c.Value).HasMaxLength(64);
+            // Deleted device -> condition kept but never met (fails safe).
+            condition.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(c => c.DeviceId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<RoutineAction>(action =>
+        {
+            action.ToTable("RoutineActions");
+            action.Property(a => a.Color).HasMaxLength(7);
+            // APP-06: deleting a device removes it from the routines.
+            action.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(a => a.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RoutineRun>(run =>
+        {
+            run.Property(r => r.Origin).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.Status).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.Message).HasMaxLength(500);
+            run.HasOne<Routine>()
+                .WithMany()
+                .HasForeignKey(r => r.RoutineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // ROU-03 / ROU-08: per-action results, stored as JSON.
+            run.OwnsMany(r => r.Results, results => results.ToJson());
+            run.HasIndex(r => new { r.RoutineId, r.StartedAt });
+        });
+
+        // ROU-10: lights arranged in a line or a grid, one pattern.
+        modelBuilder.Entity<Scene>(scene =>
+        {
+            scene.Property(s => s.Name).HasMaxLength(100).IsRequired();
+            scene.Property(s => s.Layout).HasConversion<string>().HasMaxLength(8);
+            scene.Property(s => s.Effect).HasConversion<string>().HasMaxLength(16);
+            scene.Property(s => s.Direction).HasConversion<string>().HasMaxLength(16);
+            scene.Property(s => s.PrimaryColor).HasMaxLength(7).IsRequired();
+            scene.Property(s => s.SecondaryColor).HasMaxLength(7).IsRequired();
+            scene.HasOne<Household>()
+                .WithMany()
+                .HasForeignKey(s => s.HouseholdId)
+                .OnDelete(DeleteBehavior.Cascade);
+            scene.HasMany(s => s.Devices)
+                .WithOne()
+                .HasForeignKey(d => d.SceneId)
+                .OnDelete(DeleteBehavior.Cascade);
+            scene.HasIndex(s => s.HouseholdId);
+        });
+
+        modelBuilder.Entity<SceneDevice>(sceneDevice =>
+        {
+            sceneDevice.ToTable("SceneDevices");
+            // APP-06: deleting a light removes it from its scenes.
+            sceneDevice.HasOne<Device>()
+                .WithMany()
+                .HasForeignKey(d => d.DeviceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            sceneDevice.HasIndex(d => new { d.SceneId, d.DeviceId }).IsUnique();
+        });
+
+        // SUP-04: supervision logs, filtered by date / type / level.
+        modelBuilder.Entity<SupervisionLog>(log =>
+        {
+            log.Property(l => l.Type).HasConversion<string>().HasMaxLength(16);
+            log.Property(l => l.Level).HasConversion<string>().HasMaxLength(16);
+            log.Property(l => l.Message).HasMaxLength(1000).IsRequired();
+            log.HasIndex(l => l.OccurredAt);
+            log.HasIndex(l => new { l.Type, l.OccurredAt });
         });
     }
 

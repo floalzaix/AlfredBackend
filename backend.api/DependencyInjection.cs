@@ -72,6 +72,9 @@ public static class DependencyInjection
         services.AddScoped<RoomController>();
         services.AddScoped<HouseholdController>();
         services.AddScoped<DeviceController>();
+        services.AddScoped<RoutineController>();
+        services.AddScoped<SceneController>();
+        services.AddScoped<AdminController>();
 
         //
         //  Authorization registry
@@ -104,6 +107,7 @@ public static class DependencyInjection
 
         services.AddHostedService<TokenCleanupBackgroundService>();
         services.AddHostedService<SensorReadingBackgroundService>();
+        services.AddHostedService<RoutineSchedulerBackgroundService>();
 
         return services;
     }

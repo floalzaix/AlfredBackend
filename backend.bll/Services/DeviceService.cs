@@ -39,7 +39,9 @@ public class DeviceService(
     IHouseholdRepository householdRepository,
     IRoomRepository roomRepository,
     IEnumerable<IDeviceProtocol> protocols,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    // SUP-04; optional so unit tests can omit it.
+    ISupervisionLogger? supervisionLogger = null
 ) : IDeviceService
 {
     public async Task<SensorHistory> GetSensorHistoryAsync(Guid userId, Guid householdId, Guid deviceId,
@@ -263,6 +265,10 @@ public class DeviceService(
             .ConnectAsync(device, model, cancellationToken);
 
         await deviceRepository.AddAsync(device, cancellationToken);
+        await (supervisionLogger?.LogAsync(
+            SupervisionLogType.Device, SupervisionLogLevel.Info,
+            $"Appareil « {device.Name} » ({model.Name}, {model.Protocol}) connecté.",
+            userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         if (model.Type == DeviceType.Sensor)
             await deviceRepository.SaveSensorReadingsAsync(device.Id, state.Readings, cancellationToken);
@@ -353,7 +359,22 @@ public class DeviceService(
             deviceId,
             cancellationToken);
 
-        EnsureCommandSupported(details.Model, command);
+        DeviceState state = await this.ApplyCommandAsync(details, command, cancellationToken);
+
+        return new DeviceWithState(details, state);
+    }
+
+    /**
+     * Same rules as SendCommandAsync without the membership check:
+     * used by the routines (ROU), which run on behalf of the household.
+     * Throws BadRequest (unsupported) or Conflict (offline).
+     */
+    public async Task<DeviceState> ApplyCommandAsync(
+        DeviceDetails details,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        DeviceCapabilities.EnsureSupported(details.Model, command);
 
         IDeviceProtocol protocol = this.ProtocolFor(details.Model);
         DeviceState current = await protocol.GetStateAsync(
@@ -367,18 +388,27 @@ public class DeviceService(
                 $"« {details.Device.Name} » est hors ligne : l'action est impossible pour le moment.");
         }
 
-        DeviceState state = await protocol.SendCommandAsync(
+        return await protocol.SendCommandAsync(
             details.Device,
             details.Model,
             command,
             cancellationToken);
+    }
 
-        return new DeviceWithState(details, state);
+    // ROU-07 / ROU-09: live state of a device for the routines.
+    public Task<DeviceState> ReadStateAsync(
+        DeviceDetails details,
+        CancellationToken cancellationToken = default)
+    {
+        return this.ProtocolFor(details.Model)
+            .GetStateAsync(details.Device, details.Model, cancellationToken);
     }
 
     /**
-     * APP-06. Routines do not exist yet: when they do (ROU stories),
-     * the routines using this device must be reported or updated here.
+     * APP-06. Routines are updated by the database: the device's
+     * actions are removed (cascade), and a trigger or condition on it is
+     * kept without device (SetNull), so it never fires or holds. The UI
+     * lists the routines using the device before confirming.
      */
     public async Task DeleteDeviceAsync(
         Guid userId,
@@ -400,6 +430,10 @@ public class DeviceService(
         await this.ProtocolFor(details.Model)
             .DisconnectAsync(details.Device, cancellationToken);
         await deviceRepository.DeleteAsync(details.Device, cancellationToken);
+        await (supervisionLogger?.LogAsync(
+            SupervisionLogType.Device, SupervisionLogLevel.Info,
+            $"Appareil « {details.Device.Name} » supprimé du foyer.",
+            userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     //
@@ -436,34 +470,6 @@ public class DeviceService(
         }
 
         return new DeviceWithState(details, state);
-    }
-
-    // What each kind of device can do (CTL-01 to CTL-03).
-    private static void EnsureCommandSupported(CompatibleDevice model, DeviceCommand command)
-    {
-        if (command is { Power: null, Brightness: null, Color: null, Position: null })
-        {
-            throw new BadRequestException("Aucune action à appliquer.");
-        }
-
-        bool isLight = model.Type == DeviceType.Light;
-
-        if (command.Power is not null && !isLight && model.Type != DeviceType.Plug)
-        {
-            throw new BadRequestException("Cet appareil ne s'allume pas et ne s'éteint pas.");
-        }
-        if (command.Brightness is not null && !isLight)
-        {
-            throw new BadRequestException("Seules les lumières ont une luminosité réglable.");
-        }
-        if (command.Color is not null && !(isLight && model.SupportsColor))
-        {
-            throw new BadRequestException("Cette lumière ne change pas de couleur.");
-        }
-        if (command.Position is not null && model.Type != DeviceType.Shutter)
-        {
-            throw new BadRequestException("Seuls les volets ont une position réglable.");
-        }
     }
 
     // First registered driver that speaks the protocol (see IDeviceProtocol).
@@ -552,4 +558,40 @@ public class DeviceService(
     {
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
+}
+
+/**
+ * What each kind of device can do (CTL-01 to CTL-03). Shared by the
+ * device commands and the routine actions (ROU-01), so a routine
+ * cannot be saved with an action its device cannot perform.
+ */
+public static class DeviceCapabilities
+{
+    public static void EnsureSupported(CompatibleDevice model, DeviceCommand command)
+    {
+        if (command is { Power: null, Brightness: null, Color: null, Position: null })
+        {
+            throw new BadRequestException("Aucune action à appliquer.");
+        }
+
+        bool isLight = model.Type == DeviceType.Light;
+
+        if (command.Power is not null && !isLight && model.Type != DeviceType.Plug)
+        {
+            throw new BadRequestException("Cet appareil ne s'allume pas et ne s'éteint pas.");
+        }
+        if (command.Brightness is not null && !isLight)
+        {
+            throw new BadRequestException("Seules les lumières ont une luminosité réglable.");
+        }
+        if (command.Color is not null && !(isLight && model.SupportsColor))
+        {
+            throw new BadRequestException("Cette lumière ne change pas de couleur.");
+        }
+        if (command.Position is not null && model.Type != DeviceType.Shutter)
+        {
+            throw new BadRequestException("Seuls les volets ont une position réglable.");
+        }
+    }
+
 }

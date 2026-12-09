@@ -87,6 +87,16 @@ public interface IDeviceService
         DeviceCommand command,
         CancellationToken cancellationToken = default);
 
+    // ROU: command / state for the routines (no user, same device rules).
+    Task<DeviceState> ApplyCommandAsync(
+        DeviceDetails details,
+        DeviceCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<DeviceState> ReadStateAsync(
+        DeviceDetails details,
+        CancellationToken cancellationToken = default);
+
     Task DeleteDeviceAsync(
         Guid userId,
         Guid householdId,
