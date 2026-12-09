@@ -17,7 +17,8 @@ using Backend.Models;
 public interface IAuthService
 {
     Task<string> Register(string username, string email, string password);
-    Task<(Guid, string)> Login(string email, string password);
+    Task<(Guid, string)> Login(string email, string password, CancellationToken cancellationToken = default);
+    Task<PersonalDataExport> ExportPersonalDataAsync(Guid userId, CancellationToken cancellationToken);
     Task<bool> IsTokenActiveAsync(string jti);
     Task<int> CleanupExpiredTokensAsync();
     Task Logout(string jti);

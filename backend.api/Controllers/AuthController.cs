@@ -44,11 +44,12 @@ public class AuthController(
         });
     }
 
-    public async Task<IResult> Login(LoginRequestDTO loginRequestDTO)
+    public async Task<IResult> Login(LoginRequestDTO loginRequestDTO, CancellationToken cancellationToken)
     {
         var (_, token) = await this.authService.Login(
             loginRequestDTO.Email,
-            loginRequestDTO.Password
+            loginRequestDTO.Password,
+            cancellationToken
         );
         return Results.Ok(new
         {
@@ -68,6 +69,16 @@ public class AuthController(
 
         await this.authService.Logout(jti);
         return Results.Ok();
+    }
+
+    public async Task<IResult> ExportPersonalData(ClaimsPrincipal principal, HttpResponse response, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirst("sub")?.Value, out var userId)) return Results.Unauthorized();
+        var data = await authService.ExportPersonalDataAsync(userId, cancellationToken);
+        response.Headers.CacheControl = "no-store";
+        var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true });
+        return Results.File(json, "application/json", "alfred-personal-data.json");
     }
 
     /**

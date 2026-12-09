@@ -43,6 +43,7 @@ public static class DependencyInjection
     public static IServiceCollection AddAPI(this IServiceCollection services)
     {
         services.AddBLL();
+        services.AddAuthRateLimiting();
 
         // Adding the API host configuration (HTTPS redirection, …)
         services.AddOptions<AppConfig>()

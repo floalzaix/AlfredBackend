@@ -21,6 +21,39 @@ using Microsoft.EntityFrameworkCore;
 
 public class AuthRepo(AppDbContext db) : IAuthRepo
 {
+    /** Atomic increments preserve failures across concurrent requests, restarts and API instances. */
+    public async Task<DateTime?> RecordLoginFailureAsync(Guid userId, DateTime now, CancellationToken cancellationToken)
+    {
+        var windowStart = now.AddMinutes(-15);
+        var blockedUntil = now.AddMinutes(15);
+        await db.Users.Where(u => u.Id == userId && (u.LoginBlockedUntil == null || u.LoginBlockedUntil <= now))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.FailedLoginCount, u => u.LoginFailureWindowStartedAt == null || u.LoginFailureWindowStartedAt <= windowStart ? 1 : u.FailedLoginCount + 1)
+                .SetProperty(u => u.LoginFailureWindowStartedAt, u => u.LoginFailureWindowStartedAt == null || u.LoginFailureWindowStartedAt <= windowStart ? now : u.LoginFailureWindowStartedAt)
+                .SetProperty(u => u.LoginBlockedUntil, u => u.LoginFailureWindowStartedAt > windowStart && u.FailedLoginCount >= 4 ? blockedUntil : null), cancellationToken);
+        return await db.Users.Where(u => u.Id == userId).Select(u => u.LoginBlockedUntil).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> ResetLoginFailuresAsync(Guid userId, DateTime now, CancellationToken cancellationToken) =>
+        await db.Users.Where(u => u.Id == userId && !u.IsSuspended && (u.LoginBlockedUntil == null || u.LoginBlockedUntil <= now))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.FailedLoginCount, 0)
+                .SetProperty(u => u.LoginFailureWindowStartedAt, (DateTime?)null)
+                .SetProperty(u => u.LoginBlockedUntil, (DateTime?)null), cancellationToken) == 1;
+
+    public async Task<PersonalDataExport?> GetPersonalDataAsync(Guid userId, DateTime exportedAt, CancellationToken cancellationToken)
+    {
+        var profile = await db.Users.AsNoTracking().Where(u => u.Id == userId)
+            .Select(u => new PersonalDataProfile(u.Id, u.Username, u.Email, u.Role, u.IsSuspended))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (profile is null) return null;
+        var households = await db.HouseholdMembers.Where(m => m.UserId == userId)
+            .Join(db.Households, m => m.HouseholdId, h => h.Id, (m, h) => new { m, h })
+            .OrderBy(row => row.h.Name).ThenBy(row => row.h.Id)
+            .Select(row => new PersonalDataHousehold(row.h.Id, row.h.Name,
+                DateTime.SpecifyKind(row.h.CreatedAt, DateTimeKind.Utc), row.m.Role.ToString(),
+                DateTime.SpecifyKind(row.m.JoinedAt, DateTimeKind.Utc))).ToListAsync(cancellationToken);
+        return new(exportedAt, profile, households);
+    }
     //
     //  Properties
     //
@@ -96,6 +129,9 @@ public class AuthRepo(AppDbContext db) : IAuthRepo
     public async Task UpdateUser(User user)
     {
         db.Users.Update(user);
+        db.Entry(user).Property(u => u.FailedLoginCount).IsModified = false;
+        db.Entry(user).Property(u => u.LoginFailureWindowStartedAt).IsModified = false;
+        db.Entry(user).Property(u => u.LoginBlockedUntil).IsModified = false;
         await db.SaveChangesAsync();
     }
 

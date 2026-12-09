@@ -51,6 +51,7 @@ public class AuthServiceTests
 
     public AuthServiceTests()
     {
+        this.authRepo.Setup(r => r.ResetLoginFailuresAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var jwtOptions = Options.Create(new JwtConfig
         {
             Issuer = "alfred_backend_test",

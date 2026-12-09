@@ -38,7 +38,8 @@ public class AuthService(
     IPasswordHasher<User> passwordHasher,
     IAuthRepo userRepository,
     IOptions<JwtConfig> jwtConfig,
-    ISupervisionLogger supervisionLogger
+    ISupervisionLogger supervisionLogger,
+    TimeProvider? timeProvider = null
 ) : IAuthService
 {
     //
@@ -86,9 +87,16 @@ public class AuthService(
         return await this.generateToken(user);
     }
 
-    public async Task<(Guid, string)> Login(string email, string password)
+    public async Task<PersonalDataExport> ExportPersonalDataAsync(Guid userId, CancellationToken cancellationToken) =>
+        await userRepository.GetPersonalDataAsync(userId, (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime, cancellationToken)
+            ?? throw new NotFoundException("Utilisateur introuvable.");
+
+    public async Task<(Guid, string)> Login(string email, string password, CancellationToken cancellationToken = default)
     {
         User? user = await this.userRepository.GetUserByEmail(email);
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        if (user?.LoginBlockedUntil > now)
+            throw new LoginBlockedException((int)Math.Ceiling((user.LoginBlockedUntil.Value - now).TotalSeconds));
 
         bool isPasswordValid = user is not null
             && passwordHasher.VerifyHashedPassword(
@@ -99,6 +107,12 @@ public class AuthService(
 
         if (!isPasswordValid)
         {
+            if (user is not null)
+            {
+                var until = await userRepository.RecordLoginFailureAsync(user.Id, now, cancellationToken);
+                if (until > now)
+                    throw new LoginBlockedException((int)Math.Ceiling((until.Value - now).TotalSeconds));
+            }
             await supervisionLogger.LogAsync(
                 SupervisionLogType.Security, SupervisionLogLevel.Warning,
                 $"Échec de connexion pour « {email} ».", userId: user?.Id);
@@ -115,6 +129,9 @@ public class AuthService(
             throw new ForbiddenException(
                 "Ce compte est suspendu. Contactez l'administrateur de la plateforme.");
         }
+
+        if (!await userRepository.ResetLoginFailuresAsync(user.Id, now, cancellationToken))
+            throw new LoginBlockedException(900);
 
         await supervisionLogger.LogAsync(
             SupervisionLogType.Security, SupervisionLogLevel.Info,
