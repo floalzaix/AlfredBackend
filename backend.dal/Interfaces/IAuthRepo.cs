@@ -16,6 +16,9 @@ using Backend.Models;
 
 public interface IAuthRepo
 {
+    Task<DateTime?> RecordLoginFailureAsync(Guid userId, DateTime now, CancellationToken cancellationToken);
+    Task<bool> ResetLoginFailuresAsync(Guid userId, DateTime now, CancellationToken cancellationToken);
+    Task<PersonalDataExport?> GetPersonalDataAsync(Guid userId, DateTime exportedAt, CancellationToken cancellationToken);
     public Task CreateUser(User user);
     public Task<User?> GetUserByEmail(string email);
     public Task CreateUserToken(UserToken userToken);

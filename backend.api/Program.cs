@@ -134,6 +134,7 @@ app.UseExceptionHandler();
 // Path base must also be early so auth / routing see /api correctly.
 app.UsePathBase("/api");
 app.UseRouting();
+app.UseRateLimiter();
 
 //
 //  CORS usage

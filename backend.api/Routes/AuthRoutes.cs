@@ -51,14 +51,22 @@ public static class AuthRoutes
 
         authRouter.MapPost("/login", async (
             AuthController authController,
-            LoginRequestDTO loginRequestDTO
+            LoginRequestDTO loginRequestDTO,
+            CancellationToken cancellationToken
         ) =>
         {
-            return await authController.Login(loginRequestDTO);
+            return await authController.Login(loginRequestDTO, cancellationToken);
         })
         .Produces(StatusCodes.Status200OK)
         .ProducesValidationProblem()
-        .ProducesProblem(StatusCodes.Status401Unauthorized);
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status429TooManyRequests)
+        .RequireRateLimiting("Authentication");
+
+        authRouter.MapGet("/me/export", (AuthController controller, ClaimsPrincipal user, HttpResponse response,
+            CancellationToken cancellationToken) => controller.ExportPersonalData(user, response, cancellationToken))
+            .RequireAuthorization("User").Produces(StatusCodes.Status200OK, contentType: "application/json")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
 
         authRouter.MapPost("/logout", async (
             AuthController authController,

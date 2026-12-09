@@ -19,6 +19,9 @@ namespace Backend.Models;
 
 public class User
 {
+    public int FailedLoginCount { get; set; }
+    public DateTime? LoginFailureWindowStartedAt { get; set; }
+    public DateTime? LoginBlockedUntil { get; set; }
     [Key]
     public Guid Id { get; set; }
 

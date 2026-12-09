@@ -57,6 +57,8 @@ public class GlobalExceptionHandler(
 
         if (exception is AppException appException)
         {
+            if (exception is LoginBlockedException blocked)
+                httpContext.Response.Headers.RetryAfter = blocked.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
             _logger.LogWarning(
                 exception,
                 "Handled application exception"
