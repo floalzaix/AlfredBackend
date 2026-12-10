@@ -126,6 +126,7 @@ public class RoutineService(
         ApplyDefinition(routine, definition, now);
 
         await routineRepository.AddAsync(routine, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Routine « {routine.Name} » créée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return await this.ViewAsync(routine, cancellationToken);
     }
@@ -146,6 +147,7 @@ public class RoutineService(
         ApplyDefinition(routine, definition, this.UtcNow());
         routine.IsEnabled = definition.IsEnabled;
         await routineRepository.SaveAsync(cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Routine « {routine.Name} » modifiée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return await this.ViewAsync(routine, cancellationToken);
     }
@@ -161,6 +163,7 @@ public class RoutineService(
 
         Routine routine = await this.GetRoutineOrThrowAsync(householdId, routineId, cancellationToken);
         await routineRepository.DeleteAsync(routine, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Routine « {routine.Name} » supprimée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     public async Task<RoutineView> SetEnabledAsync(
@@ -183,6 +186,7 @@ public class RoutineService(
             routine.UpdatedAt = this.UtcNow();
             routine.ThresholdWasMet = null;
             await routineRepository.SaveAsync(cancellationToken);
+            await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Routine « {routine.Name} » modifiée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
         }
 
         return await this.ViewAsync(routine, cancellationToken);
@@ -346,16 +350,15 @@ public class RoutineService(
 
         await routineRepository.AddRunAsync(run, cancellationToken);
 
-        // SUP-04: failed actions are worth a look; unmet conditions are normal.
-        if (run.Status is RoutineRunStatus.Failure or RoutineRunStatus.PartialFailure
-            && supervisionLogger is not null)
+        // NOT-03: successful and automatic runs are also household activity.
+        if (supervisionLogger is not null)
         {
             string failures = string.Join(" ; ", run.Results
-                .Where(result => !result.Success)
                 .Select(result => $"{result.DeviceName} : {result.Message}"));
             await supervisionLogger.LogAsync(
                 SupervisionLogType.Routine,
-                run.Status == RoutineRunStatus.Failure ? SupervisionLogLevel.Error : SupervisionLogLevel.Warning,
+                run.Status == RoutineRunStatus.Failure ? SupervisionLogLevel.Error :
+                    run.Status == RoutineRunStatus.PartialFailure ? SupervisionLogLevel.Warning : SupervisionLogLevel.Info,
                 $"Routine « {routine.Name} » ({run.Origin}) : {run.Message ?? failures}",
                 userId,
                 routine.HouseholdId,

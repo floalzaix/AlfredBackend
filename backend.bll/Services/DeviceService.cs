@@ -212,6 +212,7 @@ public class DeviceService(
         {
             details.Device.RoomId = roomId;
             await deviceRepository.UpdateAsync(details.Device, cancellationToken);
+            await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Appareil « {details.Device.Name} » modifié (pièce : {details.Device.RoomId}).", userId, householdId, cancellationToken) ?? Task.CompletedTask);
         }
 
         details.RoomName = roomName;
@@ -308,6 +309,7 @@ public class DeviceService(
         details.RoomName = roomName;
 
         await deviceRepository.UpdateAsync(details.Device, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Appareil « {details.Device.Name} » modifié (pièce : {details.Device.RoomId}).", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return await this.WithStateAsync(details, cancellationToken);
     }
@@ -360,6 +362,7 @@ public class DeviceService(
             cancellationToken);
 
         DeviceState state = await this.ApplyCommandAsync(details, command, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Commande sur « {details.Device.Name} » : {command}.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return new DeviceWithState(details, state);
     }

@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<RoutineController>();
         services.AddScoped<SceneController>();
         services.AddScoped<AdminController>();
+        services.AddScoped<NotificationController>();
 
         //
         //  Authorization registry
@@ -108,6 +109,7 @@ public static class DependencyInjection
 
         services.AddHostedService<TokenCleanupBackgroundService>();
         services.AddHostedService<SensorReadingBackgroundService>();
+        services.AddHostedService<NotificationBackgroundService>();
         services.AddHostedService<RoutineSchedulerBackgroundService>();
 
         return services;

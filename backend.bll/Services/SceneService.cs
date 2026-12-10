@@ -30,7 +30,8 @@ public class SceneService(
     IHouseholdRepository householdRepository,
     IDeviceRepository deviceRepository,
     IDeviceService deviceService,
-    TimeProvider timeProvider
+    TimeProvider timeProvider,
+    ISupervisionLogger? supervisionLogger = null
 ) : ISceneService
 {
     //
@@ -123,6 +124,7 @@ public class SceneService(
             }
         }));
 
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Scène « {scene.Name} » exécutée : {results.Count(r => r.Success)} succès sur {results.Length}.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
         return new SceneApplyResult(scene.Id, appliedAt, results);
     }
 
@@ -149,6 +151,7 @@ public class SceneService(
         };
         ApplyDefinition(scene, definition);
         await sceneRepository.AddAsync(scene, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Scène « {scene.Name} » créée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return View(scene, devices);
     }
@@ -168,6 +171,7 @@ public class SceneService(
 
         ApplyDefinition(scene, definition);
         await sceneRepository.SaveAsync(cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Scène « {scene.Name} » modifiée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return View(scene, devices);
     }
@@ -183,6 +187,7 @@ public class SceneService(
         Scene scene = await this.GetSceneOrThrowAsync(householdId, sceneId, cancellationToken);
 
         await sceneRepository.DeleteAsync(scene, cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Scène « {scene.Name} » supprimée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     //

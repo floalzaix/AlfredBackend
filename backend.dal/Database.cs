@@ -65,6 +65,21 @@ public class AppDbContext(
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.Entity<NotificationState>(state =>
+        {
+            state.HasKey(s => s.DeviceId);
+            state.Property(s => s.Revision).IsConcurrencyToken();
+            state.HasOne<Device>().WithMany().HasForeignKey(s => s.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<HouseholdNotification>(notification =>
+        {
+            notification.Property(n => n.Kind).HasMaxLength(32);
+            notification.Property(n => n.Message).HasMaxLength(1000);
+            notification.HasIndex(n => new { n.HouseholdId, n.OccurredAt });
+            notification.HasOne<Household>().WithMany().HasForeignKey(n => n.HouseholdId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SupervisionLog>().Property(l => l.Username).HasMaxLength(64);
+
         modelBuilder.Entity<SensorReading>(reading =>
         {
             reading.Property(r => r.Key).HasMaxLength(100).IsRequired();

@@ -88,7 +88,9 @@ public class AlfredWebApplicationFactory
 
             services.AddDbContext<AppDbContext>(options =>
             {
-                options.UseSqlite(this.connection);
+                // Each request/worker needs its own connection; SQLite connections
+                // cannot be used concurrently by the notification and HTTP scopes.
+                options.UseSqlite(this.connection.ConnectionString);
             });
         });
     }

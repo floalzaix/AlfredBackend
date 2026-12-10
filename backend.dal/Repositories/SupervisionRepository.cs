@@ -132,6 +132,9 @@ public class SupervisionRepository(
 
     public async Task AddLogAsync(SupervisionLog log, CancellationToken cancellationToken = default)
     {
+        if (log.UserId is Guid actor)
+            log.Username = await db.Users.Where(u => u.Id == actor).Select(u => u.Username)
+                .SingleOrDefaultAsync(cancellationToken) ?? "Compte supprimé";
         db.SupervisionLogs.Add(log);
         await db.SaveChangesAsync(cancellationToken);
     }

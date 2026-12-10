@@ -79,6 +79,7 @@ public static class DependencyInjection
         services.AddScoped<IRoutineRepository, RoutineRepository>();
         services.AddScoped<ISceneRepository, SceneRepository>();
         services.AddScoped<ISupervisionRepository, SupervisionRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
 
         return services;
     }
