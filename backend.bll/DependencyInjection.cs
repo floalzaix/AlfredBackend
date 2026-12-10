@@ -80,6 +80,7 @@ public static class DependencyInjection
         services.AddScoped<IRoutineService, RoutineService>();
         services.AddScoped<ISceneService, SceneService>();
         services.AddScoped<ISupervisionLogger, SupervisionLogger>();
+        services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IAdminService, AdminService>();
 
         // ROU-04 / ROU-07: schedule time zone and scheduler rhythm.

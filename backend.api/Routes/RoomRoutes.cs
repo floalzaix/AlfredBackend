@@ -37,10 +37,10 @@ public static class RoomRoutes
         roomRouter.MapGet("/", async (
             RoomController roomController,
             ClaimsPrincipal claimsPrincipal,
-            Guid householdId
+            Guid householdId, CancellationToken cancellationToken
         ) =>
         {
-            return await roomController.GetRooms(claimsPrincipal, householdId);
+            return await roomController.GetRooms(claimsPrincipal, householdId, cancellationToken);
         })
         .Produces<List<RoomSummaryResponseDTO>>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
@@ -52,13 +52,13 @@ public static class RoomRoutes
             RoomController roomController,
             ClaimsPrincipal claimsPrincipal,
             Guid householdId,
-            CreateRoomRequestDTO createRoomRequestDTO
+            CreateRoomRequestDTO createRoomRequestDTO, CancellationToken cancellationToken
         ) =>
         {
             return await roomController.CreateRoom(
                 claimsPrincipal,
                 householdId,
-                createRoomRequestDTO
+                createRoomRequestDTO, cancellationToken
             );
         })
         .Produces<RoomResponseDTO>(StatusCodes.Status201Created)
@@ -74,14 +74,14 @@ public static class RoomRoutes
             ClaimsPrincipal claimsPrincipal,
             Guid householdId,
             Guid roomId,
-            UpdateRoomRequestDTO updateRoomRequestDTO
+            UpdateRoomRequestDTO updateRoomRequestDTO, CancellationToken cancellationToken
         ) =>
         {
             return await roomController.RenameRoom(
                 claimsPrincipal,
                 householdId,
                 roomId,
-                updateRoomRequestDTO
+                updateRoomRequestDTO, cancellationToken
             );
         })
         .Produces<RoomResponseDTO>(StatusCodes.Status200OK)
@@ -96,13 +96,13 @@ public static class RoomRoutes
             RoomController roomController,
             ClaimsPrincipal claimsPrincipal,
             Guid householdId,
-            Guid roomId
+            Guid roomId, CancellationToken cancellationToken
         ) =>
         {
             return await roomController.DeleteRoom(
                 claimsPrincipal,
                 householdId,
-                roomId
+                roomId, cancellationToken
             );
         })
         .Produces(StatusCodes.Status204NoContent)

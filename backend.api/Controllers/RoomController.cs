@@ -33,13 +33,14 @@ public class RoomController(
     public async Task<IResult> CreateRoom(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
-        CreateRoomRequestDTO createRoomRequestDTO
+        CreateRoomRequestDTO createRoomRequestDTO,
+        CancellationToken cancellationToken = default
     )
     {
         Room room = await _roomService.CreateRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
-            createRoomRequestDTO.Name
+            createRoomRequestDTO.Name, cancellationToken
         );
 
         return Results.Created(
@@ -50,12 +51,13 @@ public class RoomController(
 
     public async Task<IResult> GetRooms(
         ClaimsPrincipal claimsPrincipal,
-        Guid householdId
+        Guid householdId,
+        CancellationToken cancellationToken = default
     )
     {
         List<RoomSummary> rooms = await _roomService.GetRoomsAsync(
             GetUserId(claimsPrincipal),
-            householdId
+            householdId, cancellationToken
         );
 
         return Results.Ok(rooms.Select(r => new RoomSummaryResponseDTO
@@ -71,14 +73,15 @@ public class RoomController(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
         Guid roomId,
-        UpdateRoomRequestDTO updateRoomRequestDTO
+        UpdateRoomRequestDTO updateRoomRequestDTO,
+        CancellationToken cancellationToken = default
     )
     {
         Room room = await _roomService.RenameRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
             roomId,
-            updateRoomRequestDTO.Name
+            updateRoomRequestDTO.Name, cancellationToken
         );
 
         return Results.Ok(ToResponse(room));
@@ -87,13 +90,14 @@ public class RoomController(
     public async Task<IResult> DeleteRoom(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
-        Guid roomId
+        Guid roomId,
+        CancellationToken cancellationToken = default
     )
     {
         await _roomService.DeleteRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
-            roomId
+            roomId, cancellationToken
         );
 
         return Results.NoContent();

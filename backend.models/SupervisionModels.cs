@@ -39,6 +39,8 @@ public enum SupervisionLogLevel
 
 public class SupervisionLog
 {
+    // Snapshot the actor name: later renames/deletions must not rewrite history.
+    public string? Username { get; set; }
     public Guid Id { get; set; }
 
     public DateTime OccurredAt { get; set; }

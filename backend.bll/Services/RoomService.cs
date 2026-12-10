@@ -25,7 +25,8 @@ using Backend.Models.Exceptions;
 
 public class RoomService(
     IRoomRepository _roomRepository,
-    IHouseholdRepository _householdRepository
+    IHouseholdRepository _householdRepository,
+    ISupervisionLogger? supervisionLogger = null
 ) : IRoomService
 {
     //
@@ -35,7 +36,8 @@ public class RoomService(
     public async Task<Room> CreateRoomAsync(
         Guid userId,
         Guid householdId,
-        string name
+        string name,
+        CancellationToken cancellationToken = default
     )
     {
         await GetAdminOrThrowAsync(
@@ -61,6 +63,7 @@ public class RoomService(
         };
 
         await _roomRepository.AddAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » créée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return room;
     }
@@ -71,7 +74,8 @@ public class RoomService(
      */
     public async Task<List<RoomSummary>> GetRoomsAsync(
         Guid userId,
-        Guid householdId
+        Guid householdId,
+        CancellationToken cancellationToken = default
     )
     {
         await GetMemberOrThrowAsync(householdId, userId);
@@ -86,7 +90,8 @@ public class RoomService(
         Guid userId,
         Guid householdId,
         Guid roomId,
-        string name
+        string name,
+        CancellationToken cancellationToken = default
     )
     {
         await GetAdminOrThrowAsync(
@@ -111,6 +116,7 @@ public class RoomService(
 
         room.Name = trimmedName;
         await _roomRepository.UpdateAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » renommée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return room;
     }
@@ -125,7 +131,8 @@ public class RoomService(
     public async Task DeleteRoomAsync(
         Guid userId,
         Guid householdId,
-        Guid roomId
+        Guid roomId,
+        CancellationToken cancellationToken = default
     )
     {
         await GetAdminOrThrowAsync(
@@ -137,6 +144,7 @@ public class RoomService(
         Room room = await GetRoomOrThrowAsync(householdId, roomId);
 
         await _roomRepository.DeleteAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » supprimée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     //
