@@ -14,10 +14,10 @@
 
 namespace Backend.BLL.Services;
 
-using Backend.Models;
-using Backend.Models.Exceptions;
 using Backend.BLL.Interfaces;
 using Backend.DAL.Interfaces;
+using Backend.Models;
+using Backend.Models.Exceptions;
 
 //
 //  Class
@@ -25,8 +25,10 @@ using Backend.DAL.Interfaces;
 
 public class RoomService(
     IRoomRepository _roomRepository,
-    IHouseholdRepository _householdRepository
-) : IRoomService {
+    IHouseholdRepository _householdRepository,
+    ISupervisionLogger? supervisionLogger = null
+) : IRoomService
+{
     //
     //  Methods
     //
@@ -34,8 +36,10 @@ public class RoomService(
     public async Task<Room> CreateRoomAsync(
         Guid userId,
         Guid householdId,
-        string name
-    ) {
+        string name,
+        CancellationToken cancellationToken = default
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -44,19 +48,22 @@ public class RoomService(
 
         string trimmedName = name.Trim();
 
-        if (await _roomRepository.ExistsByNameAsync(householdId, trimmedName)) {
+        if (await _roomRepository.ExistsByNameAsync(householdId, trimmedName))
+        {
             throw new ConflictException(
                 "Une pièce porte déjà ce nom dans ce foyer."
             );
         }
 
-        var room = new Room {
+        var room = new Room
+        {
             Id = Guid.NewGuid(),
             HouseholdId = householdId,
             Name = trimmedName
         };
 
         await _roomRepository.AddAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » créée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return room;
     }
@@ -67,8 +74,10 @@ public class RoomService(
      */
     public async Task<List<RoomSummary>> GetRoomsAsync(
         Guid userId,
-        Guid householdId
-    ) {
+        Guid householdId,
+        CancellationToken cancellationToken = default
+    )
+    {
         await GetMemberOrThrowAsync(householdId, userId);
 
         return await _roomRepository.GetSummariesByHouseholdAsync(householdId);
@@ -81,8 +90,10 @@ public class RoomService(
         Guid userId,
         Guid householdId,
         Guid roomId,
-        string name
-    ) {
+        string name,
+        CancellationToken cancellationToken = default
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -96,7 +107,8 @@ public class RoomService(
             householdId,
             trimmedName,
             excludedRoomId: room.Id
-        )) {
+        ))
+        {
             throw new ConflictException(
                 "Une pièce porte déjà ce nom dans ce foyer."
             );
@@ -104,6 +116,7 @@ public class RoomService(
 
         room.Name = trimmedName;
         await _roomRepository.UpdateAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » renommée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
 
         return room;
     }
@@ -118,8 +131,10 @@ public class RoomService(
     public async Task DeleteRoomAsync(
         Guid userId,
         Guid householdId,
-        Guid roomId
-    ) {
+        Guid roomId,
+        CancellationToken cancellationToken = default
+    )
+    {
         await GetAdminOrThrowAsync(
             householdId,
             userId,
@@ -129,6 +144,7 @@ public class RoomService(
         Room room = await GetRoomOrThrowAsync(householdId, roomId);
 
         await _roomRepository.DeleteAsync(room);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Pièce « {room.Name} » supprimée.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     //
@@ -142,20 +158,23 @@ public class RoomService(
         Guid householdId,
         Guid userId,
         string forbiddenMessage
-    ) {
+    )
+    {
         HouseholdMember member = await GetMemberOrThrowAsync(
             householdId,
             userId
         );
 
-        if (member.Role != HouseholdRole.Admin) {
+        if (member.Role != HouseholdRole.Admin)
+        {
             throw new ForbiddenException(forbiddenMessage);
         }
 
         return member;
     }
 
-    private async Task<Room> GetRoomOrThrowAsync(Guid householdId, Guid roomId) {
+    private async Task<Room> GetRoomOrThrowAsync(Guid householdId, Guid roomId)
+    {
         return await _roomRepository.GetByIdAsync(householdId, roomId)
             ?? throw new NotFoundException("Pièce introuvable.");
     }
@@ -167,7 +186,8 @@ public class RoomService(
     private async Task<HouseholdMember> GetMemberOrThrowAsync(
         Guid householdId,
         Guid userId
-    ) {
+    )
+    {
         return await _householdRepository.GetMemberAsync(householdId, userId)
             ?? throw new NotFoundException("Foyer introuvable.");
     }

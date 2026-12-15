@@ -53,6 +53,74 @@ public class HouseholdServiceTests
     }
 
     [Fact]
+    public async Task UpdateHousehold_WhenCallerIsNotMember_ShouldThrowNotFound()
+    {
+        var householdId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        this.householdRepository
+            .Setup(r => r.GetMemberAsync(
+                householdId,
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((HouseholdMember?)null);
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            this.householdService.UpdateHouseholdAsync(
+                householdId,
+                userId,
+                "Maison"));
+
+        this.VerifyHouseholdNeverUpdated();
+    }
+
+    [Fact]
+    public async Task UpdateHousehold_WhenCallerIsMember_ShouldThrowForbidden()
+    {
+        var householdId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        this.SetupMembership(householdId, userId, HouseholdRole.Member);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            this.householdService.UpdateHouseholdAsync(
+                householdId,
+                userId,
+                "Maison"));
+
+        this.VerifyHouseholdNeverUpdated();
+    }
+
+    [Fact]
+    public async Task UpdateHousehold_WhenCallerIsAdmin_ShouldSaveTrimmedName()
+    {
+        var householdId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        this.SetupMembership(householdId, userId, HouseholdRole.Admin);
+        this.householdRepository
+            .Setup(r => r.UpdateHouseholdAsync(
+                householdId,
+                userId,
+                "Maison",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        await this.householdService.UpdateHouseholdAsync(
+            householdId,
+            userId,
+            "  Maison  ");
+
+        this.householdRepository.Verify(
+            r => r.UpdateHouseholdAsync(
+                householdId,
+                userId,
+                "Maison",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task GetOrGenerateInvitationCode_WhenCallerIsNotAdmin_ShouldThrowForbidden()
     {
         var householdId = Guid.NewGuid();
@@ -125,5 +193,35 @@ public class HouseholdServiceTests
         Assert.Equal(
             "Code d’invitation invalide ou expiré.",
             exception.Message);
+    }
+
+    private void SetupMembership(
+        Guid householdId,
+        Guid userId,
+        HouseholdRole role)
+    {
+        this.householdRepository
+            .Setup(r => r.GetMemberAsync(
+                householdId,
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HouseholdMember
+            {
+                HouseholdId = householdId,
+                UserId = userId,
+                Role = role,
+                JoinedAt = DateTime.UtcNow
+            });
+    }
+
+    private void VerifyHouseholdNeverUpdated()
+    {
+        this.householdRepository.Verify(
+            r => r.UpdateHouseholdAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

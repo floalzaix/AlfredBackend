@@ -7,12 +7,12 @@
 //  Imports
 //
 
-using System.Security.Cryptography;
-
 using Backend.BLL.Interfaces;
 using Backend.DAL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
+
+using System.Security.Cryptography;
 
 namespace Backend.BLL.Services;
 
@@ -21,9 +21,30 @@ namespace Backend.BLL.Services;
 //
 
 public class HouseholdService(
-    IHouseholdRepository householdRepository
+    IHouseholdRepository householdRepository,
+    ISupervisionLogger? supervisionLogger = null
 ) : IHouseholdService
 {
+    /** Removes only the caller's membership; a household must retain an administrator. */
+    public async Task LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        var result = await householdRepository.LeaveHouseholdAsync(
+            householdId, userId, cancellationToken);
+
+        switch (result)
+        {
+            case HouseholdLeaveResult.NotMember:
+                throw new NotFoundException("Foyer introuvable ou vous n'en êtes pas membre.");
+            case HouseholdLeaveResult.LastAdmin:
+                throw new ConflictException(
+                    "Vous êtes le dernier administrateur de ce foyer. Promouvez un autre membre ou supprimez le foyer avant de le quitter.");
+            case HouseholdLeaveResult.ConcurrentChange:
+                throw new ConflictException("Les membres du foyer ont changé. Veuillez réessayer.");
+        }
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "A quitté le foyer.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
+    }
+
     private const string InvitationAlphabet =
         "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -60,18 +81,40 @@ public class HouseholdService(
             JoinedAt = now
         };
 
-        return await householdRepository.CreateHouseholdWithAdminAsync(
+        var created = await householdRepository.CreateHouseholdWithAdminAsync(
             household,
             adminMembership,
             cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Foyer « {household.Name} » créé.", creatorUserId, household.Id, cancellationToken) ?? Task.CompletedTask);
+        return created;
     }
 
+    /**
+     * FOY-03: rename a household (household admin only).
+     *
+     * Not a member -> 404, so the API does not reveal whether the
+     * household exists. Member without the Admin role -> 403.
+     */
     public async Task UpdateHouseholdAsync(
         Guid householdId,
         Guid userId,
         string name,
         CancellationToken cancellationToken = default)
     {
+        var member = await householdRepository.GetMemberAsync(
+            householdId,
+            userId,
+            cancellationToken)
+            ?? throw new NotFoundException("Foyer introuvable.");
+
+        if (member.Role != HouseholdRole.Admin)
+        {
+            throw new ForbiddenException(
+                "Seul un administrateur du foyer peut modifier son nom.");
+        }
+
+        // The repository re-checks the Admin role in the same query,
+        // so a demotion between the two calls still ends in 404.
         var updated = await householdRepository.UpdateHouseholdAsync(
             householdId,
             userId,
@@ -83,6 +126,7 @@ public class HouseholdService(
             throw new NotFoundException(
                 "Foyer introuvable ou droits insuffisants.");
         }
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Foyer renommé « {name.Trim()} ».", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     public async Task DeleteHouseholdAsync(
@@ -100,6 +144,7 @@ public class HouseholdService(
             throw new NotFoundException(
                 "Foyer introuvable ou droits insuffisants.");
         }
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "Foyer supprimé.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 
     public async Task<HouseholdMemberInfo[]> ListMembersAsync(
@@ -158,6 +203,7 @@ public class HouseholdService(
                     code,
                     cancellationToken))
             {
+                await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "Code d’invitation généré.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
                 return code;
             }
 
@@ -182,6 +228,78 @@ public class HouseholdService(
                 "Code d’invitation invalide ou expiré.");
         }
 
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "A rejoint le foyer.", userId, householdId.Value, cancellationToken) ?? Task.CompletedTask);
         return householdId.Value;
+    }
+
+    public async Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default)
+    {
+        await householdRepository.ChangeMemberRoleAsync(
+            householdId,
+            actorUserId,
+            targetUserId,
+            role,
+            cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Rôle du membre {targetUserId} changé en {role}.", actorUserId, householdId, cancellationToken) ?? Task.CompletedTask);
+    }
+
+    public async Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default)
+    {
+        await householdRepository.RemoveMemberAsync(
+            householdId,
+            actorUserId,
+            targetUserId,
+            cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, $"Membre {targetUserId} retiré du foyer.", actorUserId, householdId, cancellationToken) ?? Task.CompletedTask);
+    }
+
+    public async Task<string> RegenerateInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            var code = RandomNumberGenerator.GetString(
+                InvitationAlphabet,
+                16);
+
+            try
+            {
+                await householdRepository.ReplaceInvitationCodeAsync(
+                    householdId,
+                    userId,
+                    code,
+                    cancellationToken);
+                await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "Code d’invitation généré.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
+                return code;
+            }
+            catch (ConflictException)
+            {
+                // Unique index collision on InvitationCode: retry.
+            }
+        }
+    }
+
+    public async Task RevokeInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        await householdRepository.ReplaceInvitationCodeAsync(
+            householdId,
+            userId,
+            null,
+            cancellationToken);
+        await (supervisionLogger?.LogAsync(SupervisionLogType.Device, SupervisionLogLevel.Info, "Code d’invitation révoqué.", userId, householdId, cancellationToken) ?? Task.CompletedTask);
     }
 }

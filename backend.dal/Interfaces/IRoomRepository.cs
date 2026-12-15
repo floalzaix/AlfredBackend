@@ -14,7 +14,8 @@ using Backend.Models;
 //  Interface
 //
 
-public interface IRoomRepository {
+public interface IRoomRepository
+{
     Task<bool> ExistsByNameAsync(
         Guid householdId,
         string name,

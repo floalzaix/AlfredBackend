@@ -14,14 +14,19 @@ using Backend.Models;
 //  Interface
 //
 
-public interface IRoomService {
-    Task<Room> CreateRoomAsync(Guid userId, Guid householdId, string name);
-    Task<List<RoomSummary>> GetRoomsAsync(Guid userId, Guid householdId);
+public interface IRoomService
+{
+    Task<Room> CreateRoomAsync(Guid userId, Guid householdId, string name,
+        CancellationToken cancellationToken = default);
+    Task<List<RoomSummary>> GetRoomsAsync(Guid userId, Guid householdId,
+        CancellationToken cancellationToken = default);
     Task<Room> RenameRoomAsync(
         Guid userId,
         Guid householdId,
         Guid roomId,
-        string name
+        string name,
+        CancellationToken cancellationToken = default
     );
-    Task DeleteRoomAsync(Guid userId, Guid householdId, Guid roomId);
+    Task DeleteRoomAsync(Guid userId, Guid householdId, Guid roomId,
+        CancellationToken cancellationToken = default);
 }

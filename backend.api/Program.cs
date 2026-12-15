@@ -134,6 +134,7 @@ app.UseExceptionHandler();
 // Path base must also be early so auth / routing see /api correctly.
 app.UsePathBase("/api");
 app.UseRouting();
+app.UseRateLimiter();
 
 //
 //  CORS usage
@@ -174,6 +175,11 @@ app.MapExampleRoutes();
 app.MapAuthRoutes();
 app.MapRoomRoutes();
 app.MapHouseholdRoutes();
+app.MapDeviceRoutes();
+app.MapRoutineRoutes();
+app.MapSceneRoutes();
+app.MapAdminRoutes();
+app.MapNotificationRoutes();
 
 // Adding the SwaggerUI route
 if (app.Environment.IsDevelopment())

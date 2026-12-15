@@ -1,0 +1,7 @@
+<Project>
+  <!-- Azure hosted agents may treat NuGet audit warnings as errors;
+       transitive advisories on 9.x/10.x are not yet patched upstream. -->
+  <PropertyGroup>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+</Project>

@@ -19,6 +19,9 @@ namespace Backend.DAL.Interfaces;
 
 public interface IHouseholdRepository
 {
+    Task<HouseholdLeaveResult> LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
@@ -67,5 +70,28 @@ public interface IHouseholdRepository
     Task<Guid?> AddMemberByCodeAsync(
         string code,
         Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces or clears the invitation code (admin only).
+    /// Pass null to revoke.
+    /// </summary>
+    Task ReplaceInvitationCodeAsync(
+        Guid householdId,
+        Guid actorUserId,
+        string? code,
         CancellationToken cancellationToken = default);
 }

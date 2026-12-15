@@ -9,12 +9,12 @@
 //  Imports
 //
 
-using System.Security.Claims;
-
 using Backend.API.DTOs;
 using Backend.BLL.Interfaces;
 using Backend.Models;
 using Backend.Models.Exceptions;
+
+using System.Security.Claims;
 
 namespace Backend.API.Controllers;
 
@@ -24,7 +24,8 @@ namespace Backend.API.Controllers;
 
 public class RoomController(
     IRoomService _roomService
-) {
+)
+{
     //
     //  Methods
     //
@@ -32,12 +33,14 @@ public class RoomController(
     public async Task<IResult> CreateRoom(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
-        CreateRoomRequestDTO createRoomRequestDTO
-    ) {
+        CreateRoomRequestDTO createRoomRequestDTO,
+        CancellationToken cancellationToken = default
+    )
+    {
         Room room = await _roomService.CreateRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
-            createRoomRequestDTO.Name
+            createRoomRequestDTO.Name, cancellationToken
         );
 
         return Results.Created(
@@ -48,14 +51,17 @@ public class RoomController(
 
     public async Task<IResult> GetRooms(
         ClaimsPrincipal claimsPrincipal,
-        Guid householdId
-    ) {
+        Guid householdId,
+        CancellationToken cancellationToken = default
+    )
+    {
         List<RoomSummary> rooms = await _roomService.GetRoomsAsync(
             GetUserId(claimsPrincipal),
-            householdId
+            householdId, cancellationToken
         );
 
-        return Results.Ok(rooms.Select(r => new RoomSummaryResponseDTO {
+        return Results.Ok(rooms.Select(r => new RoomSummaryResponseDTO
+        {
             Id = r.Id,
             HouseholdId = r.HouseholdId,
             Name = r.Name,
@@ -67,13 +73,15 @@ public class RoomController(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
         Guid roomId,
-        UpdateRoomRequestDTO updateRoomRequestDTO
-    ) {
+        UpdateRoomRequestDTO updateRoomRequestDTO,
+        CancellationToken cancellationToken = default
+    )
+    {
         Room room = await _roomService.RenameRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
             roomId,
-            updateRoomRequestDTO.Name
+            updateRoomRequestDTO.Name, cancellationToken
         );
 
         return Results.Ok(ToResponse(room));
@@ -82,12 +90,14 @@ public class RoomController(
     public async Task<IResult> DeleteRoom(
         ClaimsPrincipal claimsPrincipal,
         Guid householdId,
-        Guid roomId
-    ) {
+        Guid roomId,
+        CancellationToken cancellationToken = default
+    )
+    {
         await _roomService.DeleteRoomAsync(
             GetUserId(claimsPrincipal),
             householdId,
-            roomId
+            roomId, cancellationToken
         );
 
         return Results.NoContent();
@@ -97,18 +107,22 @@ public class RoomController(
     //  Helpers
     //
 
-    private static Guid GetUserId(ClaimsPrincipal claimsPrincipal) {
+    private static Guid GetUserId(ClaimsPrincipal claimsPrincipal)
+    {
         string? sub = claimsPrincipal.FindFirst("sub")?.Value;
 
-        if (!Guid.TryParse(sub, out Guid userId)) {
+        if (!Guid.TryParse(sub, out Guid userId))
+        {
             throw new UnauthorizedException();
         }
 
         return userId;
     }
 
-    private static RoomResponseDTO ToResponse(Room room) {
-        return new RoomResponseDTO {
+    private static RoomResponseDTO ToResponse(Room room)
+    {
+        return new RoomResponseDTO
+        {
             Id = room.Id,
             HouseholdId = room.HouseholdId,
             Name = room.Name

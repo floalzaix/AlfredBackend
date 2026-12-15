@@ -18,6 +18,8 @@
 using Backend.API.Controllers;
 using Backend.API.DTOs;
 
+using Microsoft.AspNetCore.Mvc;
+
 using System.Security.Claims;
 
 namespace Backend.API.Routes;
@@ -49,14 +51,22 @@ public static class AuthRoutes
 
         authRouter.MapPost("/login", async (
             AuthController authController,
-            LoginRequestDTO loginRequestDTO
+            LoginRequestDTO loginRequestDTO,
+            CancellationToken cancellationToken
         ) =>
         {
-            return await authController.Login(loginRequestDTO);
+            return await authController.Login(loginRequestDTO, cancellationToken);
         })
         .Produces(StatusCodes.Status200OK)
         .ProducesValidationProblem()
-        .ProducesProblem(StatusCodes.Status401Unauthorized);
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status429TooManyRequests)
+        .RequireRateLimiting("Authentication");
+
+        authRouter.MapGet("/me/export", (AuthController controller, ClaimsPrincipal user, HttpResponse response,
+            CancellationToken cancellationToken) => controller.ExportPersonalData(user, response, cancellationToken))
+            .RequireAuthorization("User").Produces(StatusCodes.Status200OK, contentType: "application/json")
+            .ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
 
         authRouter.MapPost("/logout", async (
             AuthController authController,
@@ -81,5 +91,51 @@ public static class AuthRoutes
         .Produces(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        // AUTH-05
+        authRouter.MapPatch("/me/username", async (
+            AuthController authController,
+            ClaimsPrincipal claimsPrincipal,
+            UpdateUsernameRequestDTO request
+        ) =>
+        {
+            return await authController.UpdateUsername(claimsPrincipal, request);
+        })
+        .RequireAuthorization("User")
+        .Produces(StatusCodes.Status200OK)
+        .ProducesValidationProblem()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // AUTH-06: 403 when the current password is wrong.
+        authRouter.MapPut("/me/password", async (
+            AuthController authController,
+            ClaimsPrincipal claimsPrincipal,
+            ChangePasswordRequestDTO request
+        ) =>
+        {
+            return await authController.ChangePassword(claimsPrincipal, request);
+        })
+        .RequireAuthorization("User")
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesValidationProblem()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        // AUTH-07: 403 on wrong password, 409 when last admin of a household.
+        authRouter.MapDelete("/me", async (
+            AuthController authController,
+            ClaimsPrincipal claimsPrincipal,
+            [FromBody] DeleteAccountRequestDTO request
+        ) =>
+        {
+            return await authController.DeleteAccount(claimsPrincipal, request);
+        })
+        .RequireAuthorization("User")
+        .Produces(StatusCodes.Status204NoContent)
+        .ProducesValidationProblem()
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status409Conflict);
     }
 }

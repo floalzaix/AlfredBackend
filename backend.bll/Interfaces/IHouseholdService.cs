@@ -4,6 +4,9 @@ namespace Backend.BLL.Interfaces;
 
 public interface IHouseholdService
 {
+    Task LeaveHouseholdAsync(
+        Guid householdId, Guid userId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<HouseholdListItem>> GetHouseholdsForUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
@@ -36,6 +39,29 @@ public interface IHouseholdService
 
     Task<Guid> JoinByInvitationCodeAsync(
         string invitationCode,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task ChangeMemberRoleAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        HouseholdRole role,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveMemberAsync(
+        Guid householdId,
+        Guid actorUserId,
+        Guid targetUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<string> RegenerateInvitationCodeAsync(
+        Guid householdId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeInvitationCodeAsync(
+        Guid householdId,
         Guid userId,
         CancellationToken cancellationToken = default);
 }

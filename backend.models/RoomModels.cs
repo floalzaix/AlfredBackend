@@ -15,7 +15,8 @@ namespace Backend.Models;
 //  Class
 //
 
-public class Room {
+public class Room
+{
     public Guid Id { get; set; }
 
     public Guid HouseholdId { get; set; }
@@ -27,7 +28,8 @@ public class Room {
  * Read model for the room list (PIE-02): a room plus
  * the number of devices it contains.
  */
-public class RoomSummary {
+public class RoomSummary
+{
     public Guid Id { get; set; }
 
     public Guid HouseholdId { get; set; }

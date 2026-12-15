@@ -28,6 +28,15 @@ public enum HouseholdRole
 //  Classes
 //
 
+// Persistence outcomes keep database errors out of the service contract.
+public enum HouseholdLeaveResult
+{
+    Left,
+    NotMember,
+    LastAdmin,
+    ConcurrentChange
+}
+
 public class Household
 {
     public Guid Id { get; set; }
@@ -66,6 +75,7 @@ public record HouseholdListItem(
     HouseholdRole Role);
 
 public record HouseholdMemberInfo(
+    Guid UserId,
     string Username,
     HouseholdRole Role);
 
