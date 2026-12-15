@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - pgsql-volume:/var/lib/postgresql/data
+    networks:
+      - alfred-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    image: floalzaix/alfred:frontend
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8087:8080"
+    networks:
+      - alfred-network
+
+  backend:
+    image: floalzaix/alfred:backend
+    depends_on:
+      db:
+        condition: service_healthy
+    build: ./backend
+    restart: unless-stopped
+    volumes:
+      - ./.env:/app/.env:ro
+    env_file:
+      - .env
+    ports:
+      - "5057:5050"
+    networks:
+      - alfred-network
+
+volumes:
+  pgsql-volume:
+
+networks:
+  alfred-network:
+    driver: bridge
