@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <RootNamespace>Backend.Tests</RootNamespace>
-    <AssemblyName>Backend.Tests</AssemblyName>
+    <RootNamespace>backend.tests</RootNamespace>
+    <AssemblyName>backend.tests</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>

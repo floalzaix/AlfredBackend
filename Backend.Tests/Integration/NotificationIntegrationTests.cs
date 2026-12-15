@@ -11,7 +11,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 [Collection("Integration")]
 public class NotificationIntegrationTests(AlfredWebApplicationFactory factory)

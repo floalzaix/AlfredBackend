@@ -7,7 +7,7 @@ COPY backend.api/backend.api.csproj backend.api/
 COPY backend.bll/backend.bll.csproj backend.bll/
 COPY backend.dal/backend.dal.csproj backend.dal/
 COPY backend.models/backend.models.csproj backend.models/
-COPY Backend.Tests/Backend.Tests.csproj Backend.Tests/
+COPY Backend.tests/backend.tests.csproj Backend.tests/
 
 RUN dotnet restore backend.api/backend.api.csproj
 

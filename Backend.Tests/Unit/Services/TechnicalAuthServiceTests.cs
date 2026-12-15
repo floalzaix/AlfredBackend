@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 using Moq;
 
-namespace Backend.Tests.Unit.Services;
+namespace backend.tests.Unit.Services;
 
 /** TEC-04/05 business rules, without HTTP or persistence. */
 public class TechnicalAuthServiceTests

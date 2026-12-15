@@ -2,7 +2,7 @@
  * SUP-01: the real HTTP pipeline enforces platform roles, validates input,
  * persists catalog changes and preserves already connected devices.
  */
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 using Backend.DAL;
 

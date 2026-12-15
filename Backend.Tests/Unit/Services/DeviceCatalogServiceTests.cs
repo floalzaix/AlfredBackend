@@ -1,7 +1,7 @@
 /**
  * SUP-01 business rules. HTTP authorization is covered by integration tests.
  */
-namespace Backend.Tests.Unit.Services;
+namespace backend.tests.Unit.Services;
 
 using Backend.BLL.Interfaces;
 using Backend.BLL.Services;

@@ -111,7 +111,7 @@ Backend.Models     Shared domain models + Exceptions
 | `Backend.BLL` | Business logic | `Interfaces/`, `Services/`, BLL DI |
 | `Backend.DAL` | Persistence | `Interfaces/`, `Repositories/`, `AppDbContext`, DAL DI |
 | `Backend.Models` | Shared models | POCOs with properties only, `Exceptions/` |
-| `Backend.Tests` | Automated tests | xUnit + Moq unit tests (services) and integration tests (HTTP) |
+| `backend.tests` | Automated tests | xUnit + Moq unit tests (services) and integration tests (HTTP) |
 
 ### Dependency rules (do not break)
 
@@ -131,7 +131,7 @@ Forbidden:
 - Putting business logic in Routes or DTOs
 - Accessing `AppDbContext` from API or Controllers (repositories only)
 - Skipping a layer (e.g. Controller calling a Repository directly)
-- Production code depending on `Backend.Tests`
+- Production code depending on `backend.tests`
 
 DI registration is **chained** so each layer pulls in the layer below it:
 
@@ -360,7 +360,7 @@ Feature: <Name>
 [ ] 14. RequireAuthorization on private routes (User / Admin)
 [ ] 15. Expected errors covered (AppException / existing subtypes)
        + documented on routes with .Produces / .ProducesProblem
-[ ] 16. Unit tests for the new/changed service(s) in Backend.Tests
+[ ] 16. Unit tests for the new/changed service(s) in backend.tests
        (Moq repos; assert intended behavior, not only “no throw”)
 [ ] 17. Integration tests for the new/changed HTTP routes when useful
        (WebApplicationFactory; happy path + expected errors)
@@ -714,9 +714,9 @@ await db.HomeMemberships
 ---
 
 
-## Testing (`Backend.Tests`)
+## Testing (`backend.tests`)
 
-Automated tests live in **`Backend.Tests`** (xUnit + Moq).
+Automated tests live in **`backend.tests`** (xUnit + Moq).
 
 | Kind | What | How |
 | --- | --- | --- |
@@ -743,7 +743,7 @@ Automated tests live in **`Backend.Tests`** (xUnit + Moq).
 ### Layout
 
 ```
-Backend.Tests/
+backend.tests/
   Unit/Services/          ← AuthServiceTests, ExampleServiceTests, …
   Integration/            ← AlfredWebApplicationFactory, *IntegrationTests
 ```
@@ -783,6 +783,6 @@ dotnet run --project Backend.API
    use fluent EF queries in repositories
 6. Prefer extending a related existing feature over a new file tree
 7. Add service unit tests (and integration tests for HTTP) in
-   `Backend.Tests` — assert intended behavior
+   `backend.tests` — assert intended behavior
 8. Ask before introducing a new architectural pattern (MediatR, vertical slices, etc.)
 

@@ -10,7 +10,7 @@ using Backend.Models.Exceptions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 public class HouseholdManagementTests
 {

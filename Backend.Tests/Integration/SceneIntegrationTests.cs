@@ -9,7 +9,7 @@
 //  Imports
 //
 
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 using System.Net;
 using System.Net.Http.Headers;

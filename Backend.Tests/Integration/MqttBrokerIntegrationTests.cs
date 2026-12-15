@@ -9,7 +9,7 @@
 //  Imports
 //
 
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 using Backend.BLL;
 using Backend.BLL.Services;

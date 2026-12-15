@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 
-namespace Backend.Tests.Integration;
+namespace backend.tests.Integration;
 
 [Collection("Integration")]
 public class LoginRateLimitTests

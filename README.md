@@ -140,7 +140,7 @@ Swagger (Development): open the app on port `5050` under `/api`.
 
 ### Tests
 
-`Backend.Tests` — xUnit + Moq. Unit tests cover **services**;
+`backend.tests` — xUnit + Moq. Unit tests cover **services**;
 integration tests hit the HTTP API in-process (SQLite, no Docker).
 
 ```bash

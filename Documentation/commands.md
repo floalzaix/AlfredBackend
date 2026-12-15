@@ -178,7 +178,7 @@ Move into `Backend.API` then run the app in hot reload mode
 
 ## TESTING
 
-Project: `Backend.Tests` (xUnit + Moq). Stop a running
+Project: `backend.tests` (xUnit + Moq). Stop a running
 `dotnet run` of the API first if the build complains that DLLs
 are locked.
 

@@ -39,7 +39,7 @@ flowchart TB
         Exceptions["Exceptions<br/>AppException"]
     end
 
-    subgraph Tests["Backend.Tests"]
+    subgraph Tests["backend.tests"]
         UnitTests["Unit/Services<br/>xUnit + Moq"]
         IntegrationTests["Integration<br/>WebApplicationFactory"]
     end

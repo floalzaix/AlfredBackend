@@ -1,5 +1,5 @@
 /** CAP-01/02: membership, bounded historical series, and offline timestamp preservation. */
-namespace Backend.Tests.Unit.Services;
+namespace backend.tests.Unit.Services;
 
 using Backend.BLL.Interfaces;
 using Backend.BLL.Services;

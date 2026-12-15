@@ -9,7 +9,7 @@
 //  Imports
 //
 
-namespace Backend.Tests.Unit.Services;
+namespace backend.tests.Unit.Services;
 
 using Backend.BLL.Services;
 using Backend.DAL.Interfaces;

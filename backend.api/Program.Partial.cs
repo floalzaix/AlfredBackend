@@ -1,5 +1,5 @@
 /**
- * Exposes the implicit Program entry point to Backend.Tests
+ * Exposes the implicit Program entry point to backend.tests
  * so WebApplicationFactory can host the API in-process.
  *
  * Must stay in the global namespace to match the top-level

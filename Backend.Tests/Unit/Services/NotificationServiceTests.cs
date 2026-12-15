@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
 
-namespace Backend.Tests.Unit.Services;
+namespace backend.tests.Unit.Services;
 
 public class NotificationServiceTests
 {

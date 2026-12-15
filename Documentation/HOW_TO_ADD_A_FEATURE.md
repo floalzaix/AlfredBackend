@@ -127,7 +127,7 @@ existing prefix owns that domain.
 [ ] Step 10 — Map the routes in Program.cs
 [ ] Step 11 — Review expected error paths + document them in Swagger
               (.Produces / .ProducesProblem on routes)
-[ ] Step 12 — Unit tests for the service(s) in Backend.Tests
+[ ] Step 12 — Unit tests for the service(s) in backend.tests
               (xUnit + Moq; assert intended behavior)
 [ ] Step 13 — Integration tests for the HTTP routes when useful
               (WebApplicationFactory; happy path + expected errors)
@@ -638,12 +638,12 @@ subtypes fit.
 
 ## Step 12 — Unit tests for the service
 
-**Folder:** `Backend.Tests/Unit/Services/`
+**Folder:** `backend.tests/Unit/Services/`
 
 **Role:** lock the **business rules** of your service without HTTP or
 PostgreSQL. Mock repository interfaces with **Moq**.
 
-Look at: `Backend.Tests/Unit/Services/AuthServiceTests.cs`
+Look at: `backend.tests/Unit/Services/AuthServiceTests.cs`
 
 What to assert (examples):
 
@@ -664,7 +664,7 @@ dotnet test --filter "FullyQualifiedName~Unit"
 
 ## Step 13 — Integration tests for the routes
 
-**Folder:** `Backend.Tests/Integration/`
+**Folder:** `backend.tests/Integration/`
 
 **Role:** call the real API in-process (`WebApplicationFactory`) with
 SQLite instead of Docker Postgres. Good for register/login flows,
@@ -746,7 +746,7 @@ backend.api/
   DependencyInjection.cs              (edit)
   Program.cs                          (edit: MapDeviceRoutes)
 
-Backend.Tests/
+backend.tests/
   Unit/Services/DeviceServiceTests.cs
   Integration/DeviceIntegrationTests.cs   (when you expose HTTP)
 ```
@@ -822,7 +822,7 @@ More detail: `AGENTS.md` (Coding style → Comments).
 14. Keep each file focused on its job
 15. Write code and comments in **English**; user-facing errors in **French**
 16. Add **service unit tests** (and useful HTTP integration tests) in
-    `Backend.Tests` — assert intended behavior, not only “no crash”
+    `backend.tests` — assert intended behavior, not only “no crash”
 
 If you are stuck, open the matching `Example*` / `Auth*` file for that
 layer and mirror it line by line with your feature name.
