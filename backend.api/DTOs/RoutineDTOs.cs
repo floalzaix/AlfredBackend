@@ -85,6 +85,15 @@ public sealed class RoutineActionDTO
 
     [Range(0, 100, ErrorMessage = "La position du volet doit être comprise entre 0 et 100 % !")]
     public int? Position { get; set; }
+
+    // EVO-03: "Start" (with Program), "Pause", "Resume", "Stop".
+    public string? Cycle { get; set; }
+
+    [MaxLength(64, ErrorMessage = "Le programme ne doit pas dépasser 64 caractères !")]
+    public string? Program { get; set; }
+
+    [Range(-30, 30, ErrorMessage = "La température demandée est invalide !")]
+    public double? Target { get; set; }
 }
 
 /**
@@ -148,7 +157,10 @@ public sealed record RoutineActionResponseDTO(
     bool? Power,
     int? Brightness,
     string? Color,
-    int? Position);
+    int? Position,
+    string? Cycle,
+    string? Program,
+    double? Target);
 
 public sealed record RoutineActionResultResponseDTO(
     string DeviceName,

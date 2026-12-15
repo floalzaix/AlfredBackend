@@ -238,6 +238,9 @@ public class AppDbContext(
         {
             action.ToTable("RoutineActions");
             action.Property(a => a.Color).HasMaxLength(7);
+            // EVO-03
+            action.Property(a => a.Cycle).HasConversion<string>().HasMaxLength(8);
+            action.Property(a => a.Program).HasMaxLength(64);
             // APP-06: deleting a device removes it from the routines.
             action.HasOne<Device>()
                 .WithMany()
@@ -315,5 +318,9 @@ public class AppDbContext(
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000005"), Name = "Sonde extérieure température et humidité", Manufacturer = "Sensia", Type = DeviceType.Sensor, Protocol = DeviceProtocol.Matter, IsActive = true },
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000006"), Name = "Prise connectée avec mesure", Manufacturer = "Plugo", Type = DeviceType.Plug, Protocol = DeviceProtocol.Mqtt, IsActive = true },
         new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000007"), Name = "Thermostat intelligent", Manufacturer = "Calora", Type = DeviceType.Thermostat, Protocol = DeviceProtocol.Matter, IsActive = true },
+        // EVO-03: household appliances (simulated until a real bridge exists).
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000008"), Name = "Réfrigérateur connecté", Manufacturer = "Frigeo", Type = DeviceType.Fridge, Protocol = DeviceProtocol.Wifi, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000009"), Name = "Lave-linge connecté", Manufacturer = "Lavio", Type = DeviceType.WashingMachine, Protocol = DeviceProtocol.Wifi, IsActive = true },
+        new() { Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-00000000000a"), Name = "Lave-vaisselle connecté", Manufacturer = "Lavio", Type = DeviceType.Dishwasher, Protocol = DeviceProtocol.Wifi, IsActive = true },
     ];
 }

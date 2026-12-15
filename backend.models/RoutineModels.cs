@@ -149,6 +149,14 @@ public class RoutineAction
     public string? Color { get; set; }
 
     public int? Position { get; set; }
+
+    // EVO-03: start a program (scheduled start of a machine), pause /
+    // resume / stop a cycle, set the fridge temperature.
+    public ApplianceCycleAction? Cycle { get; set; }
+
+    public string? Program { get; set; }
+
+    public double? Target { get; set; }
 }
 
 public class RoutineRun

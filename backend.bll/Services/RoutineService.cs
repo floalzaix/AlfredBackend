@@ -522,7 +522,14 @@ public class RoutineService(
 
         foreach (RoutineAction action in definition.Actions)
         {
-            DeviceCapabilities.EnsureSupported(DeviceOrThrow(action.DeviceId).Model, ToCommand(action));
+            CompatibleDevice model = DeviceOrThrow(action.DeviceId).Model;
+            DeviceCapabilities.EnsureSupported(model, ToCommand(action));
+
+            // EVO-03: keep the catalog's spelling ("eco" -> "Eco").
+            if (action.Program is not null)
+            {
+                action.Program = ApplianceCatalog.FindProgram(model.Type, action.Program)!.Name;
+            }
         }
     }
 
@@ -571,7 +578,10 @@ public class RoutineService(
             Power = action.Power,
             Brightness = action.Brightness,
             Color = action.Color?.ToUpperInvariant(),
-            Position = action.Position
+            Position = action.Position,
+            Cycle = action.Cycle,
+            Program = action.Program,
+            Target = action.Target
         }));
     }
 
@@ -617,7 +627,8 @@ public class RoutineService(
     private DateTime UtcNow() => timeProvider.GetUtcNow().UtcDateTime;
 
     private static DeviceCommand ToCommand(RoutineAction action) =>
-        new(action.Power, action.Brightness, action.Color, action.Position);
+        new(action.Power, action.Brightness, action.Color, action.Position,
+            action.Cycle, action.Program, action.Target);
 
     private static string Describe(RoutineAction action)
     {
@@ -637,6 +648,21 @@ public class RoutineService(
         if (action.Position is int position)
         {
             parts.Add($"ouverture {position} %");
+        }
+        // EVO-03
+        if (action.Cycle is ApplianceCycleAction cycle)
+        {
+            parts.Add(cycle switch
+            {
+                ApplianceCycleAction.Start => $"programme « {action.Program} » lancé",
+                ApplianceCycleAction.Pause => "cycle mis en pause",
+                ApplianceCycleAction.Resume => "cycle repris",
+                _ => "cycle arrêté"
+            });
+        }
+        if (action.Target is double target)
+        {
+            parts.Add($"consigne {target.ToString(System.Globalization.CultureInfo.InvariantCulture)} °C");
         }
         return string.Join(", ", parts);
     }

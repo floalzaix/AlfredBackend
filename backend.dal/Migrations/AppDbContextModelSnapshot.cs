@@ -128,6 +128,36 @@ namespace backend.dal.Migrations
                             Protocol = "Matter",
                             SupportsColor = false,
                             Type = "Thermostat"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000008"),
+                            IsActive = true,
+                            Manufacturer = "Frigeo",
+                            Name = "Réfrigérateur connecté",
+                            Protocol = "Wifi",
+                            SupportsColor = false,
+                            Type = "Fridge"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-000000000009"),
+                            IsActive = true,
+                            Manufacturer = "Lavio",
+                            Name = "Lave-linge connecté",
+                            Protocol = "Wifi",
+                            SupportsColor = false,
+                            Type = "WashingMachine"
+                        },
+                        new
+                        {
+                            Id = new Guid("8f1f5c2e-0001-4a6b-9c1d-00000000000a"),
+                            IsActive = true,
+                            Manufacturer = "Lavio",
+                            Name = "Lave-vaisselle connecté",
+                            Protocol = "Wifi",
+                            SupportsColor = false,
+                            Type = "Dishwasher"
                         });
                 });
 
@@ -381,6 +411,10 @@ namespace backend.dal.Migrations
                         .HasMaxLength(7)
                         .HasColumnType("character varying(7)");
 
+                    b.Property<string>("Cycle")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid");
 
@@ -393,8 +427,15 @@ namespace backend.dal.Migrations
                     b.Property<bool?>("Power")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Program")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("RoutineId")
                         .HasColumnType("uuid");
+
+                    b.Property<double?>("Target")
+                        .HasColumnType("double precision");
 
                     b.HasKey("Id");
 
