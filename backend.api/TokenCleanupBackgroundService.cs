@@ -1,5 +1,6 @@
 /**
- * Periodically removes expired JWT jti rows from the database.
+ * Periodically removes expired JWT jti rows from the database, and
+ * supervision logs older than 30 days (SUP-04).
  *
  * Hosted on the API process: only schedules the run and opens a
  * DI scope. The cleanup itself lives in the BLL (IAuthService).
@@ -59,6 +60,19 @@ public class TokenCleanupBackgroundService(
                     this.logger.LogInformation(
                         "Removed {Count} expired user token(s).",
                         removed
+                    );
+                }
+
+                // SUP-04: supervision logs are kept 30 days.
+                int oldLogs = await scope.ServiceProvider
+                    .GetRequiredService<IAdminService>()
+                    .CleanupLogsAsync(stoppingToken);
+
+                if (oldLogs > 0)
+                {
+                    this.logger.LogInformation(
+                        "Removed {Count} old supervision log(s).",
+                        oldLogs
                     );
                 }
             }

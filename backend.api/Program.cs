@@ -124,8 +124,17 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
-// Path base must be early so auth / routing see /api correctly.
+//
+//  Path base
+//
+
+// Must run before routing, otherwise the endpoints are matched
+// again after UseAuthorization and every protected route fails
+// with "a middleware was not found that supports authorization".
+// Path base must also be early so auth / routing see /api correctly.
 app.UsePathBase("/api");
+app.UseRouting();
+app.UseRateLimiter();
 
 //
 //  CORS usage
@@ -164,6 +173,13 @@ if (appConfig.UseHttpsRedirection)
 
 app.MapExampleRoutes();
 app.MapAuthRoutes();
+app.MapRoomRoutes();
+app.MapHouseholdRoutes();
+app.MapDeviceRoutes();
+app.MapRoutineRoutes();
+app.MapSceneRoutes();
+app.MapAdminRoutes();
+app.MapNotificationRoutes();
 
 // Adding the SwaggerUI route
 if (app.Environment.IsDevelopment())

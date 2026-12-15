@@ -21,7 +21,7 @@ responsive web client.
 - Smart notifications
 - Bonus: voice assistant, device simulators
 
-**Expected domain entities** (to confirm): User, Home, Room, Device, Scene.
+**Expected domain entities** (to confirm): User, Household, HouseholdMember, Room, Device, Scene.
 
 **Implemented today:** User auth (register / login / logout / me), JWT
 revocation, Example demo route, Angular auth UI (login / register).
@@ -94,9 +94,9 @@ in the BLL as `AppException`.
 
 | Piece | Role |
 | --- | --- |
-| `Backend.Models/Exceptions/AppException` (+ subtypes) | Expected errors with HTTP status + title |
+| `backend.models/Exceptions/AppException` (+ subtypes) | Expected errors with HTTP status + title |
 | `UnauthorizedException` / `NotFoundException` / `ConflictException` | 401 / 404 / 409 |
-| `Backend.API/GlobalExceptionHandler` | `IExceptionHandler`: maps `AppException` or returns generic 500 |
+| `backend.api/GlobalExceptionHandler` | `IExceptionHandler`: maps `AppException` or returns generic 500 |
 | `AddExceptionHandler` + `AddProblemDetails` + `UseExceptionHandler()` | Pipeline wiring |
 
 Services throw subtypes for expected failures; repositories should
@@ -124,7 +124,7 @@ and free of internal/debug information.
 | API docs | Swagger UI (Swashbuckle) + OpenAPI | In place (dev) |
 | ORM | Entity Framework Core 10 | In place |
 | Database | PostgreSQL (Npgsql 10.0.0) | Connection strings in appsettings |
-| Migrations | EF Core under `Backend.DAL/Migrations` | Users + UserTokens |
+| Migrations | EF Core under `backend.dal/Migrations` | Users + UserTokens |
 | Validation | DataAnnotations on DTOs and config | In place (`AddValidation`) |
 | Auth | JWT Bearer (local validation, no introspect server) | In place |
 | CORS | Policy `Frontend` from `Cors:AllowedOrigins` | In place |
@@ -155,15 +155,15 @@ services.AddOptions<DALConfig>()
 
 4. Inject `IOptions<XXXConfig>` where values are needed
 
-Reference: `Backend.DAL/DALConfig.cs`.
+Reference: `backend.dal/DALConfig.cs`.
 
 ## 7. Data and database
 
-- `AppDbContext` (`Backend.DAL/Database.cs`) is the entity registry
+- `AppDbContext` (`backend.dal/Database.cs`) is the entity registry
 - To **persist** a model: create it in `Backend.Models`, then declare
   `DbSet<>` (and optional constraints in `OnModelCreating`) in `Database.cs`
 - Without that registration, EF will not create/update a table for the model
-- EF Core migrations live in `Backend.DAL/Migrations` and are applied from
+- EF Core migrations live in `backend.dal/Migrations` and are applied from
   `Backend.API` as startup project
 - Connection string lives under `DALConfig:ConnectionString` as the
   **full** Npgsql string (password included). Cloud: dedicated DB user,
@@ -208,12 +208,8 @@ create/delete/check tokens, cleanup expired tokens).
 - Feature routes must use **REST** names: resource nouns (usually plural)
   + HTTP methods for actions (`GET /devices`, `POST /devices`, …)
   Avoid verb paths (`/getDevices`). Nested resources are fine when ownership
-  is clear (`/homes/{id}/rooms`)
-- Request DTOs are dedicated and `sealed`, with **DataAnnotations** and
-  French `ErrorMessage` on every constrained field; GET DTOs use
-  `[AsParameters]`
-- Async handlers bind `CancellationToken` and forward it through
-  controller → service → repository → EF
+  is clear (`/households/{id}/rooms`)
+- Request DTOs are dedicated and `sealed`; GET DTOs use `[AsParameters]`
 - Document expected statuses with `.Produces` / `.ProducesValidationProblem`
   / `.ProducesProblem` for Swagger
 - Reference demo feature: `Example` (path `/example/hello_world` is not REST)
@@ -481,7 +477,7 @@ API/app containerization, CI/CD, and hosting strategy not defined yet.
 1. Frontend: protected pages, logout, wire `authGuard`
 2. Extend roles beyond current `User` / `Admin` policies
    (`home_manager`, `admin_reader`, …)
-3. Core features: Home, Room, Device (API + SPA)
+3. Core features: Household, Room, Device (API + SPA)
 4. Matter / ZigBee protocol integration (gateway or adapters)
 5. LED scenes and notifications
 6. Tests, CI/CD, and API/app containerization (DB Docker already exists for dev)

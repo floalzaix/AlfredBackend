@@ -47,6 +47,19 @@ public class UnauthorizedException : AppException
 }
 
 //
+//  ForbiddenException
+//
+
+public class ForbiddenException : AppException
+{
+    public ForbiddenException(
+        string message = "Accès refusé."
+    ) : base(message, 403, "Accès refusé")
+    {
+    }
+}
+
+//
 //  NotFoundException
 //
 
@@ -68,6 +81,18 @@ public class ConflictException : AppException
     public ConflictException(
         string message = "Conflit."
     ) : base(message, 409, "Conflit")
+    {
+    }
+}
+
+//
+//  BadRequestException
+//
+
+public class BadRequestException : AppException
+{
+    public BadRequestException(string message = "La requête est invalide.")
+        : base(message, 400, "Requête invalide")
     {
     }
 }

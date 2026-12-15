@@ -44,11 +44,12 @@ public class AuthController(
         });
     }
 
-    public async Task<IResult> Login(LoginRequestDTO loginRequestDTO)
+    public async Task<IResult> Login(LoginRequestDTO loginRequestDTO, CancellationToken cancellationToken)
     {
         var (_, token) = await this.authService.Login(
             loginRequestDTO.Email,
-            loginRequestDTO.Password
+            loginRequestDTO.Password,
+            cancellationToken
         );
         return Results.Ok(new
         {
@@ -68,6 +69,16 @@ public class AuthController(
 
         await this.authService.Logout(jti);
         return Results.Ok();
+    }
+
+    public async Task<IResult> ExportPersonalData(ClaimsPrincipal principal, HttpResponse response, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirst("sub")?.Value, out var userId)) return Results.Unauthorized();
+        var data = await authService.ExportPersonalDataAsync(userId, cancellationToken);
+        response.Headers.CacheControl = "no-store";
+        var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(data,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true });
+        return Results.File(json, "application/json", "alfred-personal-data.json");
     }
 
     /**
@@ -93,7 +104,77 @@ public class AuthController(
         {
             id = user.Id,
             username = user.Username,
-            email = user.Email
+            email = user.Email,
+            role = user.Role
         });
+    }
+
+    // AUTH-05: returns the same shape as /auth/me.
+    public async Task<IResult> UpdateUsername(
+        ClaimsPrincipal claimsPrincipal,
+        UpdateUsernameRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+
+        if (userId == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        User user = await this.authService.UpdateUsername(
+            userId,
+            request.Username
+        );
+
+        return Results.Ok(new
+        {
+            id = user.Id,
+            username = user.Username,
+            email = user.Email,
+            role = user.Role
+        });
+    }
+
+    // AUTH-06
+    public async Task<IResult> ChangePassword(
+        ClaimsPrincipal claimsPrincipal,
+        ChangePasswordRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+        string? jti = claimsPrincipal.FindFirst("jti")?.Value;
+
+        if (userId == null || jti == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        await this.authService.ChangePassword(
+            userId,
+            jti,
+            request.CurrentPassword,
+            request.NewPassword
+        );
+
+        return Results.NoContent();
+    }
+
+    // AUTH-07
+    public async Task<IResult> DeleteAccount(
+        ClaimsPrincipal claimsPrincipal,
+        DeleteAccountRequestDTO request
+    )
+    {
+        string? userId = claimsPrincipal.FindFirst("sub")?.Value;
+
+        if (userId == null)
+        {
+            return Results.Unauthorized();
+        }
+
+        await this.authService.DeleteAccount(userId, request.Password);
+
+        return Results.NoContent();
     }
 }

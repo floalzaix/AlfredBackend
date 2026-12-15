@@ -35,6 +35,7 @@ using Backend.Models;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Backend.BLL;
 
@@ -73,6 +74,38 @@ public static class DependencyInjection
         services.AddScoped<IExampleService, ExampleService>();
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IRoomService, RoomService>();
+        services.AddScoped<IHouseholdService, HouseholdService>();
+        services.AddScoped<IDeviceService, DeviceService>();
+        services.AddScoped<IRoutineService, RoutineService>();
+        services.AddScoped<ISceneService, SceneService>();
+        services.AddScoped<ISupervisionLogger, SupervisionLogger>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IAdminService, AdminService>();
+
+        // ROU-04 / ROU-07: schedule time zone and scheduler rhythm.
+        services.AddOptions<RoutineConfig>()
+            .BindConfiguration("RoutineConfig")
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // APP-04: protocol drivers, tried in this order. Real drivers
+        // come first; the simulated one answers for everything else.
+        services.AddOptions<MqttConfig>()
+            .BindConfiguration("MqttConfig")
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        // APP-07: one instance is both a driver and the hosted service
+        // that keeps the broker connection (no-op when disabled).
+        services.AddSingleton<MqttDeviceProtocol>();
+        services.AddSingleton<IDeviceProtocol>(
+            sp => sp.GetRequiredService<MqttDeviceProtocol>());
+        services.AddHostedService(
+            sp => sp.GetRequiredService<MqttDeviceProtocol>());
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<IDeviceProtocol, SimulatedDeviceProtocol>();
 
         return services;
     }

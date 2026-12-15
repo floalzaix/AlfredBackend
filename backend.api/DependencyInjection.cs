@@ -43,6 +43,7 @@ public static class DependencyInjection
     public static IServiceCollection AddAPI(this IServiceCollection services)
     {
         services.AddBLL();
+        services.AddAuthRateLimiting();
 
         // Adding the API host configuration (HTTPS redirection, …)
         services.AddOptions<AppConfig>()
@@ -69,6 +70,13 @@ public static class DependencyInjection
 
         services.AddScoped<ExampleController>();
         services.AddScoped<AuthController>();
+        services.AddScoped<RoomController>();
+        services.AddScoped<HouseholdController>();
+        services.AddScoped<DeviceController>();
+        services.AddScoped<RoutineController>();
+        services.AddScoped<SceneController>();
+        services.AddScoped<AdminController>();
+        services.AddScoped<NotificationController>();
 
         //
         //  Authorization registry
@@ -100,6 +108,9 @@ public static class DependencyInjection
         //
 
         services.AddHostedService<TokenCleanupBackgroundService>();
+        services.AddHostedService<SensorReadingBackgroundService>();
+        services.AddHostedService<NotificationBackgroundService>();
+        services.AddHostedService<RoutineSchedulerBackgroundService>();
 
         return services;
     }

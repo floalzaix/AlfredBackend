@@ -75,6 +75,7 @@ public class AlfredWebApplicationFactory
             "Host=localhost;Database=alfred_tests;Username=test;Password=test"
         );
         builder.UseSetting("AppConfig:UseHttpsRedirection", "false");
+        builder.UseSetting("AuthRateLimitConfig:PermitLimit", "10000");
         builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:8080");
 
         builder.ConfigureTestServices(services =>
@@ -87,7 +88,9 @@ public class AlfredWebApplicationFactory
 
             services.AddDbContext<AppDbContext>(options =>
             {
-                options.UseSqlite(this.connection);
+                // Each request/worker needs its own connection; SQLite connections
+                // cannot be used concurrently by the notification and HTTP scopes.
+                options.UseSqlite(this.connection.ConnectionString);
             });
         });
     }
