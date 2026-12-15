@@ -17,8 +17,10 @@
 using Backend.API;
 using Backend.API.Routes;
 using Backend.BLL;
+using Backend.DAL;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -117,6 +119,13 @@ builder.Services.AddCors(options =>
 //
 
 var app = builder.Build();
+
+// Apply EF migrations at startup (same role as alembic in accounts-v2).
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
 
 //
 //  Exception handler
