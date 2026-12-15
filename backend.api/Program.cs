@@ -121,10 +121,15 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // Apply EF migrations at startup (same role as alembic in accounts-v2).
+// Skip on SQLite: integration tests swap Npgsql for SQLite and use
+// EnsureCreated instead of Postgres migrations.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.Migrate();
+    if (db.Database.IsNpgsql())
+    {
+        db.Database.Migrate();
+    }
 }
 
 //
