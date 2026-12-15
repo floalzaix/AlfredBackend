@@ -12,7 +12,7 @@ jobs:
         with:
           dotnet-version: 10
       - uses: actions/checkout@v4
-      - run: dotnet restore
+      - run: dotnet restore backend.api
       - run: dotnet test backend.tests
 
   build:
