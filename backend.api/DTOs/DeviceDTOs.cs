@@ -87,6 +87,17 @@ public sealed class DeviceCommandRequestDTO
     // CTL-03: 0 = closed, 100 = open.
     [Range(0, 100, ErrorMessage = "La position du volet doit être comprise entre 0 et 100 % !")]
     public int? Position { get; set; }
+
+    // EVO-03: "Start" (with Program), "Pause", "Resume" or "Stop".
+    public string? Cycle { get; set; }
+
+    [MaxLength(64, ErrorMessage = "Le programme ne doit pas dépasser 64 caractères !")]
+    public string? Program { get; set; }
+
+    // EVO-03: fridge target temperature (°C); the exact range is checked
+    // against the appliance.
+    [Range(-30, 30, ErrorMessage = "La température demandée est invalide !")]
+    public double? Target { get; set; }
 }
 
 //
@@ -96,13 +107,17 @@ public sealed class DeviceCommandRequestDTO
 /**
  * Item of GET /devices/catalog (APP-01).
  */
+// EVO-03: a program offered by a washing machine / dishwasher.
+public sealed record ApplianceProgramResponseDTO(string Name, int Minutes);
+
 public sealed record CompatibleDeviceResponseDTO(
     Guid Id,
     string Name,
     string Manufacturer,
     string Type,
     string Protocol,
-    bool SupportsColor);
+    bool SupportsColor,
+    IReadOnlyList<ApplianceProgramResponseDTO> Programs);
 
 public sealed record DeviceReadingResponseDTO(
     string Key,

@@ -146,7 +146,10 @@ public class RoutineController(
                 Power = action.Power,
                 Brightness = action.Brightness,
                 Color = action.Color,
-                Position = action.Position
+                Position = action.Position,
+                Cycle = DeviceController.ParseCycle(action.Cycle),
+                Program = action.Program,
+                Target = action.Target
             }).ToList()
         };
     }
@@ -219,7 +222,10 @@ public class RoutineController(
                     action.Power,
                     action.Brightness,
                     action.Color,
-                    action.Position)).ToList(),
+                    action.Position,
+                    action.Cycle?.ToString(),
+                    action.Program,
+                    action.Target)).ToList(),
             routine.Actions.Count,
             view.LastRun is null ? null : ToResponse(view.LastRun),
             routine.CreatedAt);

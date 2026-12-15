@@ -11,6 +11,7 @@
 
 using Backend.API.DTOs;
 using Backend.BLL.Interfaces;
+using Backend.BLL.Services;
 using Backend.Models;
 using Backend.Models.Exceptions;
 
@@ -199,7 +200,14 @@ public class DeviceController(
             GetUserId(claimsPrincipal),
             householdId,
             deviceId,
-            new DeviceCommand(request.Power, request.Brightness, request.Color, request.Position),
+            new DeviceCommand(
+                request.Power,
+                request.Brightness,
+                request.Color,
+                request.Position,
+                ParseCycle(request.Cycle),
+                request.Program,
+                request.Target),
             cancellationToken);
 
         return Results.Ok(ToResponse(device));
@@ -232,7 +240,24 @@ public class DeviceController(
             model.Manufacturer,
             model.Type.ToString(),
             model.Protocol.ToString(),
-            model.SupportsColor);
+            model.SupportsColor,
+            ApplianceCatalog.Programs(model.Type)
+                .Select(program => new ApplianceProgramResponseDTO(program.Name, program.Minutes))
+                .ToList());
+    }
+
+    // EVO-03: null when absent, 400 when unknown.
+    internal static ApplianceCycleAction? ParseCycle(string? cycle)
+    {
+        if (cycle is null)
+        {
+            return null;
+        }
+
+        return Enum.TryParse(cycle, ignoreCase: true, out ApplianceCycleAction action) && Enum.IsDefined(action)
+            ? action
+            : throw new BadRequestException(
+                $"Action de cycle invalide : « {cycle} » (Start, Pause, Resume ou Stop).");
     }
 
     // Also used by the read-only maintenance view (SUP-02).

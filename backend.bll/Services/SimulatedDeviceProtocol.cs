@@ -6,7 +6,8 @@
  * exist (APP-07). A simulated device behaves like a real one: it is
  * online once paired, keeps a state (power, brightness, color,
  * position…) that commands change (CTL-01 to CTL-03), and its sensor
- * values move slowly over time.
+ * values move slowly over time. Appliances (EVO-03) run real-time
+ * cycles and the fridge holds its target temperature.
  *
  * Registered as a singleton: the state lives in memory. After a
  * restart it is rebuilt from the device id, so it stays stable.
@@ -18,6 +19,7 @@
 
 using Backend.BLL.Interfaces;
 using Backend.Models;
+using Backend.Models.Exceptions;
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -39,6 +41,10 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
 
     // CTL-02: current color of the color lights ("#RRGGBB").
     private readonly ConcurrentDictionary<Guid, string> colors = new();
+
+    // EVO-03: running / paused / finished cycle of each washing machine
+    // or dishwasher (no entry = idle).
+    private readonly ConcurrentDictionary<Guid, ApplianceCycle> cycles = new();
 
     //
     //  Methods
@@ -104,6 +110,15 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
             {
                 state["position"] = position;
             }
+            if (command.Target is double target)
+            {
+                state["target"] = target;
+            }
+        }
+
+        if (command.Cycle is ApplianceCycleAction action)
+        {
+            this.ApplyCycle(device.Id, model.Type, action, command.Program);
         }
 
         if (command.Color is string color)
@@ -120,6 +135,7 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
     {
         this.states.TryRemove(device.Id, out _);
         this.colors.TryRemove(device.Id, out _);
+        this.cycles.TryRemove(device.Id, out _);
         return Task.CompletedTask;
     }
 
@@ -138,6 +154,7 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
             DeviceType.Shutter => new() { ["position"] = random.Next(0, 11) * 10 },
             DeviceType.Plug => new() { ["power"] = 1 },
             DeviceType.Thermostat => new() { ["target"] = 19 + random.Next(0, 5) },
+            DeviceType.Fridge => new() { ["target"] = 4 },
             _ => new()
         };
     }
@@ -192,8 +209,101 @@ public class SimulatedDeviceProtocol(TimeProvider timeProvider) : IDeviceProtoco
                 new("target", Format(state["target"], 1), "°C"),
                 new("temperature", Format(state["target"] - 0.5 + 0.8 * wave, 1), "°C")
             ],
+            // EVO-03: the fridge holds its target, the freezer stays near -18 °C.
+            DeviceType.Fridge =>
+            [
+                new("target", Format(state["target"], 1), "°C"),
+                new("temperature", Format(state["target"] + 0.4 * wave, 1), "°C"),
+                new("freezer", Format(-18 + 0.6 * wave, 1), "°C")
+            ],
+            DeviceType.WashingMachine or DeviceType.Dishwasher => this.CycleReadings(deviceId),
             _ => []
         };
+    }
+
+    /**
+     * EVO-03: a cycle behaves like a real machine: it runs for the
+     * program's duration in real time, can be paused / resumed, and
+     * stays "finished" until the next start or stop. Impossible moves
+     * (start while running, resume while not paused…) are refused.
+     */
+    private void ApplyCycle(Guid deviceId, DeviceType type, ApplianceCycleAction action, string? programName)
+    {
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
+        ApplianceCycle? current = this.cycles.GetValueOrDefault(deviceId);
+        string status = current?.Status(now) ?? "idle";
+
+        switch (action)
+        {
+            case ApplianceCycleAction.Start:
+                if (status is "running" or "paused")
+                {
+                    throw new ConflictException("Un cycle est déjà en cours : arrêtez-le avant d'en lancer un autre.");
+                }
+                ApplianceProgram program = ApplianceCatalog.FindProgram(type, programName)!;
+                this.cycles[deviceId] = new ApplianceCycle(program, now, TimeSpan.Zero, null);
+                break;
+
+            case ApplianceCycleAction.Pause:
+                if (status != "running")
+                {
+                    throw new ConflictException("Aucun cycle en cours à mettre en pause.");
+                }
+                this.cycles[deviceId] = current! with { PausedAt = now };
+                break;
+
+            case ApplianceCycleAction.Resume:
+                if (status != "paused")
+                {
+                    throw new ConflictException("Aucun cycle en pause à reprendre.");
+                }
+                // The paused time does not count in the cycle.
+                this.cycles[deviceId] = current! with
+                {
+                    PausedFor = current.PausedFor + (now - current.PausedAt!.Value),
+                    PausedAt = null
+                };
+                break;
+
+            case ApplianceCycleAction.Stop:
+                this.cycles.TryRemove(deviceId, out _);
+                break;
+        }
+    }
+
+    // cycle, program, remaining (min) and progress (%); idle shows the cycle only.
+    private IReadOnlyList<DeviceReading> CycleReadings(Guid deviceId)
+    {
+        if (!this.cycles.TryGetValue(deviceId, out ApplianceCycle? cycle))
+        {
+            return [new("cycle", "idle")];
+        }
+
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
+        TimeSpan total = TimeSpan.FromMinutes(cycle.Program.Minutes);
+        TimeSpan done = cycle.Elapsed(now) > total ? total : cycle.Elapsed(now);
+
+        return
+        [
+            new("cycle", cycle.Status(now)),
+            new("program", cycle.Program.Name),
+            new("remaining", Format(Math.Ceiling((total - done).TotalMinutes)), "min"),
+            new("progress", Format(100 * done / total), "%")
+        ];
+    }
+
+    private sealed record ApplianceCycle(
+        ApplianceProgram Program,
+        DateTime StartedAt,
+        TimeSpan PausedFor,
+        DateTime? PausedAt)
+    {
+        public TimeSpan Elapsed(DateTime now) => (this.PausedAt ?? now) - this.StartedAt - this.PausedFor;
+
+        public string Status(DateTime now) =>
+            this.PausedAt is not null ? "paused"
+            : this.Elapsed(now) >= TimeSpan.FromMinutes(this.Program.Minutes) ? "finished"
+            : "running";
     }
 
     private static string OnOff(double value) => value > 0 ? "on" : "off";

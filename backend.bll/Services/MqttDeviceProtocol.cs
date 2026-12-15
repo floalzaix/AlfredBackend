@@ -70,6 +70,10 @@ public class MqttDeviceProtocol(
         ["temperature"] = "°C",
         ["target"] = "°C",
         ["consumption"] = "W",
+        // EVO-03
+        ["freezer"] = "°C",
+        ["remaining"] = "min",
+        ["progress"] = "%",
     };
 
     private IMqttClient? client;
@@ -142,6 +146,19 @@ public class MqttDeviceProtocol(
         {
             payload["position"] = position;
         }
+        // EVO-03
+        if (command.Cycle is ApplianceCycleAction cycle)
+        {
+            payload["cycle"] = cycle.ToString().ToLowerInvariant();
+        }
+        if (command.Program is string program)
+        {
+            payload["program"] = program;
+        }
+        if (command.Target is double target)
+        {
+            payload["target"] = target;
+        }
 
         string json = JsonSerializer.Serialize(payload);
         await this.client.PublishAsync(
@@ -151,7 +168,11 @@ public class MqttDeviceProtocol(
                 .Build(),
             cancellationToken);
 
-        IReadOnlyList<DeviceReading> sent = ParseState(json) ?? [];
+        // A cycle order ("start") is not a state ("running"): the
+        // appliance reports its cycle itself on .../state (EVO-03).
+        IReadOnlyList<DeviceReading> sent = (ParseState(json) ?? [])
+            .Where(reading => reading.Key is not ("cycle" or "program"))
+            .ToList();
         this.snapshots.AddOrUpdate(
             device.Id,
             _ => new DeviceSnapshot(null, sent),

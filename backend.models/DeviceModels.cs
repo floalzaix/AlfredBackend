@@ -26,7 +26,21 @@ public enum DeviceType
     Shutter,
     Sensor,
     Plug,
-    Thermostat
+    Thermostat,
+    // EVO-03: household appliances.
+    Fridge,
+    WashingMachine,
+    Dishwasher
+}
+
+// EVO-03: what can be done with the cycle of a washing machine /
+// dishwasher.
+public enum ApplianceCycleAction
+{
+    Start,
+    Pause,
+    Resume,
+    Stop
 }
 
 public enum DeviceProtocol
@@ -134,5 +148,16 @@ public record DeviceCommand(
     bool? Power = null,
     int? Brightness = null,
     string? Color = null,
-    int? Position = null
+    int? Position = null,
+    // EVO-03: appliance cycle (with its program when starting) and
+    // fridge target temperature (°C).
+    ApplianceCycleAction? Cycle = null,
+    string? Program = null,
+    double? Target = null
 );
+
+/**
+ * EVO-03: a program of a washing machine or dishwasher and its
+ * duration, as offered in the UI and in the routine actions.
+ */
+public record ApplianceProgram(string Name, int Minutes);

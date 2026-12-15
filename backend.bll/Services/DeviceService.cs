@@ -572,7 +572,7 @@ public static class DeviceCapabilities
 {
     public static void EnsureSupported(CompatibleDevice model, DeviceCommand command)
     {
-        if (command is { Power: null, Brightness: null, Color: null, Position: null })
+        if (command is { Power: null, Brightness: null, Color: null, Position: null, Cycle: null, Program: null, Target: null })
         {
             throw new BadRequestException("Aucune action à appliquer.");
         }
@@ -595,6 +595,34 @@ public static class DeviceCapabilities
         {
             throw new BadRequestException("Seuls les volets ont une position réglable.");
         }
-    }
 
+        // EVO-03: appliance cycle and fridge temperature.
+        if ((command.Cycle is not null || command.Program is not null) && !ApplianceCatalog.HasCycle(model.Type))
+        {
+            throw new BadRequestException("Seuls le lave-linge et le lave-vaisselle ont des programmes.");
+        }
+        if (command.Program is not null && command.Cycle != ApplianceCycleAction.Start)
+        {
+            throw new BadRequestException("Un programme se choisit au démarrage du cycle.");
+        }
+        if (command.Cycle == ApplianceCycleAction.Start
+            && ApplianceCatalog.FindProgram(model.Type, command.Program) is null)
+        {
+            throw new BadRequestException(
+                "Choisissez un programme parmi : "
+                + string.Join(", ", ApplianceCatalog.Programs(model.Type).Select(program => program.Name)) + ".");
+        }
+        if (command.Target is double target)
+        {
+            if (model.Type != DeviceType.Fridge)
+            {
+                throw new BadRequestException("Seul le réfrigérateur a une température réglable.");
+            }
+            if (target < ApplianceCatalog.FridgeMinTarget || target > ApplianceCatalog.FridgeMaxTarget)
+            {
+                throw new BadRequestException(
+                    $"La température du réfrigérateur doit être comprise entre {ApplianceCatalog.FridgeMinTarget} et {ApplianceCatalog.FridgeMaxTarget} °C.");
+            }
+        }
+    }
 }
